@@ -1,86 +1,124 @@
 # Nexus Fund CRM - Product Requirements Document
 
 ## Original Problem Statement
-Build a CRM system for a government-backed startup fund investing directly from proof of concept through to Series A, and running a fund of funds for VC funds. They also build investor capability. The app should help users collate quick updates via voice, email, or typed entry. Find commonalities across startups and suggest network connections. Make it very user-friendly like talking to a friend.
+Build a CRM system for a government-backed startup fund investing directly from proof of concept through to Series A, and running a fund of funds for VC funds. The app should help users collate quick updates via voice, email, or typed entry. Find commonalities across startups and suggest network connections. Make it very user-friendly like talking to a friend.
 
 ## User Personas
-1. **Fund Manager (Admin)** - Full access to all entities, updates, and analytics
-2. **Team Member** - Manage portfolio, add updates, view network
-3. **External Partner** (Future) - Limited access to assigned entities
+1. **Fund Manager (Admin)** - Full access, can adjust settings like auto-delete periods
+2. **Team Member** - Manage portfolio, add updates, use chatbot, manage meetings
 
 ## Core Requirements (Static)
 - Voice updates with AI transcription (OpenAI Whisper)
 - AI-powered update summarization (GPT-5.2)
-- Entity management (Startups, Funds, People)
+- Entity management (Startups, Funds, Projects, People)
 - Network mapping and connection suggestions
 - Google SSO authentication
-- Dark mode UI with teal/indigo accent colors
+- Meeting transcription with review workflow
+- Chatbot for natural language portfolio exploration
+- Contact tiering for prioritization
 
 ## What's Been Implemented (22 Mar 2026)
 
 ### Backend (FastAPI + MongoDB)
 - User authentication via Emergent Google OAuth
-- Session management with secure httpOnly cookies
-- Entity CRUD operations (create, read, update, delete)
-- Update management with AI summarization
-- Connection management between entities
-- Voice transcription endpoint (Whisper)
-- AI analysis endpoints (summarize, insights, patterns)
-- Network suggestion algorithm
-- Dashboard statistics API
-- Global search functionality
+- Entity CRUD with tiering (1-5), status, roles, tags
+- Updates with AI summarization
+- Connections between entities
+- Voice transcription (Whisper)
+- **Chatbot** - AI-powered Q&A about portfolio
+- **Meetings** - Create, record, transcribe, summarize, approve workflow
+- **Reminders** - Follow-up reminders with priority levels
+- **Tags** - Full tag management with categories and colors
+- **Settings** - Admin settings for auto-delete (configurable days)
+- AI matching suggestions
+- Portfolio scan for insights
 
 ### Frontend (React + Tailwind + Shadcn)
 - Landing page with hero section
 - Login page with Google SSO
-- Dashboard with stats, activity feed, and AI suggestions
-- Entity list pages (Startups, Funds, People)
-- Entity detail pages with updates timeline
-- Voice update modal with recording
+- Dashboard with stats, activity, suggestions, reminders
+- Entity pages (Startups, Funds, Projects, People)
+- **Chatbot modal** - Voice/text interface to explore CRM
+- **Meetings page** - Record, upload, transcribe, review, approve
+- **Tag Manager** - Create/edit/delete tags with colors
+- **Reminders sidebar** - Quick access to follow-ups
 - Network map visualization
-- Responsive sidebar navigation
-- Dark theme with glassmorphism effects
+- AI Insights page with smart matching and portfolio scanner
+- Tier indicators on entity cards
+- Bulk tagging functionality
+- Filtering and sorting on all entity lists
 
 ### Integrations
-- OpenAI GPT-5.2 for text analysis (via Emergent LLM Key)
-- OpenAI Whisper for voice transcription (via Emergent LLM Key)
+- OpenAI GPT-5.2 for text analysis and chatbot
+- OpenAI Whisper for voice transcription
 - Emergent Google OAuth for authentication
+
+## Key Features
+
+### 1. Chatbot
+- Natural language interface to explore portfolio
+- Voice or text input
+- Returns relevant entities and suggested actions
+- Accessible via floating button
+
+### 2. Meeting Transcription Workflow
+1. Create meeting record (with optional recording)
+2. Upload audio or record directly
+3. Transcribe via Whisper
+4. Generate AI summary
+5. Review and edit summary
+6. Approve - transcription is deleted, summary retained
+7. Auto-delete transcriptions after configurable days (default 7)
+
+### 3. Contact Tiering
+- Tier 1-5 (1 = Critical, 5 = Minimal)
+- Visual indicators on cards
+- Sortable/filterable by tier
+
+### 4. Tag Management
+- Categories: stage, sector, location, status, priority, role, expertise, relationship
+- Custom colors
+- Bulk tagging across multiple entities
 
 ## Prioritized Backlog
 
-### P0 - Critical (MVP Complete)
+### P0 - Critical (Complete)
 - [x] Authentication flow
-- [x] Entity CRUD
+- [x] Entity CRUD with tiering
 - [x] Voice transcription
 - [x] AI summarization
 - [x] Network visualization
+- [x] Chatbot
+- [x] Meeting transcription workflow
+- [x] Tag management
+- [x] Reminders
 
 ### P1 - High Priority (Next Phase)
 - [ ] Microsoft Azure AD SSO
 - [ ] Email integration (Outlook) for auto-importing updates
 - [ ] Companies Office NZ API integration
-- [ ] Bulk import/export of entities
-- [ ] Advanced search with AI-powered filtering
-- [ ] Email notifications for updates
+- [ ] Push notifications for reminders
+- [ ] Entity edit modal
 
 ### P2 - Medium Priority
-- [ ] Mobile-responsive improvements
-- [ ] More sophisticated network graph (force-directed)
+- [ ] Advanced network graph (force-directed)
 - [ ] Reporting and analytics dashboard
 - [ ] Custom fields for entities
-- [ ] Tags management UI
-- [ ] Activity timeline across all entities
+- [ ] Bulk import/export
 
 ### P3 - Lower Priority
-- [ ] LinkedIn integration for contact matching
+- [ ] LinkedIn integration
 - [ ] Calendar integration
-- [ ] Document attachment to entities
-- [ ] Multi-tenant support
-- [ ] API rate limiting and caching
+- [ ] Document attachments
+- [ ] Real-time collaboration
+
+## Admin Settings
+- `auto_delete_days`: Number of days before transcription auto-delete (default: 7)
+- `auto_delete_enabled`: Toggle auto-delete on/off
 
 ## Next Tasks
-1. Add Microsoft SSO support
-2. Implement Outlook email integration
-3. Add Companies Office NZ company lookup
-4. Enhance search with AI-powered semantic search
-5. Add edit functionality for entities
+1. Add entity edit functionality
+2. Implement Microsoft SSO
+3. Add Outlook email integration
+4. Integrate Companies Office NZ API
+5. Add push/email notifications for reminders
