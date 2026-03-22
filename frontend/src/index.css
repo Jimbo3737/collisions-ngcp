@@ -99,12 +99,10 @@ code {
 /* Pulse animation for voice orb */
 @keyframes pulse-slow {
     0%, 100% {
-        opacity: 1;
-        transform: scale(1);
+        box-shadow: 0 0 30px rgba(20, 184, 166, 0.5);
     }
     50% {
-        opacity: 0.9;
-        transform: scale(1.05);
+        box-shadow: 0 0 40px rgba(20, 184, 166, 0.7);
     }
 }
 
