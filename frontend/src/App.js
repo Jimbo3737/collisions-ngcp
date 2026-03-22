@@ -376,11 +376,13 @@ const Sidebar = () => {
   const { user, logout } = useAuth();
   const [showTagManager, setShowTagManager] = useState(false);
   const [showReminders, setShowReminders] = useState(false);
+  const [showDigestSettings, setShowDigestSettings] = useState(false);
 
   const navItems = [
     { icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard' },
     { icon: Rocket, label: 'Startups', path: '/startups' },
     { icon: DollarSign, label: 'Funds', path: '/funds' },
+    { icon: Briefcase, label: 'Deals', path: '/deals' },
     { icon: Lightbulb, label: 'Projects', path: '/projects' },
     { icon: Users, label: 'People', path: '/people' },
     { icon: Network, label: 'Network', path: '/network' },
@@ -470,6 +472,10 @@ const Sidebar = () => {
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56 bg-slate-900 border-slate-800">
+              <DropdownMenuItem onClick={() => setShowDigestSettings(true)} className="text-slate-400">
+                <Mail className="w-4 h-4 mr-2" />
+                Weekly Digest
+              </DropdownMenuItem>
               <DropdownMenuItem className="text-slate-400">
                 <Settings className="w-4 h-4 mr-2" />
                 Settings
@@ -486,7 +492,128 @@ const Sidebar = () => {
       
       <TagManagerModal open={showTagManager} onClose={() => setShowTagManager(false)} />
       <RemindersModal open={showReminders} onClose={() => setShowReminders(false)} />
+      <DigestSettingsModal open={showDigestSettings} onClose={() => setShowDigestSettings(false)} />
     </>
+  );
+};
+
+// ============== DIGEST SETTINGS MODAL ==============
+const DigestSettingsModal = ({ open, onClose }) => {
+  const { user } = useAuth();
+  const [email, setEmail] = useState('');
+  const [isSubscribed, setIsSubscribed] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    if (open && user?.email) {
+      setEmail(user.email);
+    }
+  }, [open, user]);
+
+  const handleSubscribe = async () => {
+    if (!email) return;
+    setLoading(true);
+    try {
+      await api.post('/digest/subscribe', { email });
+      toast.success('Subscribed to weekly digest!');
+      setIsSubscribed(true);
+    } catch (error) {
+      toast.error('Failed to subscribe');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUnsubscribe = async () => {
+    setLoading(true);
+    try {
+      await api.delete('/digest/unsubscribe');
+      toast.success('Unsubscribed from digest');
+      setIsSubscribed(false);
+    } catch (error) {
+      toast.error('Failed to unsubscribe');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSendNow = async () => {
+    setSending(true);
+    try {
+      await api.post('/digest/send-now');
+      toast.success('Digest sent to your email!');
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Failed to send digest');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="bg-slate-900 border-slate-800 max-w-md">
+        <DialogHeader>
+          <DialogTitle className="text-white font-['Outfit'] flex items-center gap-2">
+            <Mail className="w-5 h-5 text-teal-400" />
+            Weekly Digest
+          </DialogTitle>
+          <DialogDescription className="text-slate-400">
+            Get a weekly email summary of portfolio activity, reminders, and AI insights
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 py-4">
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Email Address</label>
+            <Input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="your@email.com"
+              className="bg-slate-950/50 border-slate-700 text-white"
+            />
+          </div>
+
+          <div className="flex gap-2">
+            {!isSubscribed ? (
+              <Button 
+                onClick={handleSubscribe}
+                disabled={loading || !email}
+                className="flex-1 bg-teal-500 hover:bg-teal-400 text-slate-950"
+              >
+                {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Bell className="w-4 h-4 mr-2" />}
+                Subscribe
+              </Button>
+            ) : (
+              <Button 
+                onClick={handleUnsubscribe}
+                disabled={loading}
+                variant="outline"
+                className="flex-1 border-slate-700 text-slate-300"
+              >
+                Unsubscribe
+              </Button>
+            )}
+          </div>
+
+          <Separator className="bg-slate-800" />
+
+          <div>
+            <p className="text-sm text-slate-400 mb-2">Send a digest now to preview what you'll receive</p>
+            <Button 
+              onClick={handleSendNow}
+              disabled={sending || !isSubscribed}
+              variant="outline"
+              className="w-full border-slate-700 text-slate-300"
+            >
+              {sending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}
+              Send Digest Now
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 };
 
@@ -3638,6 +3765,373 @@ const MeetingDetailModal = ({ meeting, entities, onClose, onUpdated }) => {
   );
 };
 
+// ============== DEALS PAGE ==============
+const DealsPage = () => {
+  const [deals, setDeals] = useState([]);
+  const [entities, setEntities] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
+
+  useEffect(() => {
+    fetchDeals();
+    fetchEntities();
+  }, []);
+
+  const fetchDeals = async () => {
+    try {
+      const response = await api.get('/deals');
+      setDeals(response.data);
+    } catch (error) {
+      toast.error('Failed to load deals');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchEntities = async () => {
+    try {
+      const response = await api.get('/entities');
+      setEntities(response.data);
+    } catch (error) {}
+  };
+
+  const getStatusColor = (status) => {
+    switch (status) {
+      case 'pipeline': return 'bg-amber-500/20 text-amber-400';
+      case 'active': return 'bg-emerald-500/20 text-emerald-400';
+      case 'closed': return 'bg-blue-500/20 text-blue-400';
+      case 'exited': return 'bg-purple-500/20 text-purple-400';
+      default: return 'bg-slate-500/20 text-slate-400';
+    }
+  };
+
+  const funds = entities.filter(e => e.entity_type === 'fund');
+  const startups = entities.filter(e => e.entity_type === 'startup');
+  const people = entities.filter(e => ['investor', 'expert', 'director', 'adviser'].includes(e.entity_type));
+
+  return (
+    <div className="p-8" data-testid="deals-page">
+      <div className="flex items-center justify-between mb-8">
+        <div>
+          <h1 className="text-3xl font-bold text-white font-['Outfit'] flex items-center gap-3">
+            <Briefcase className="w-8 h-8 text-teal-400" />
+            Deals & Investments
+          </h1>
+          <p className="text-slate-400 mt-1">Track portfolio investments and deal team attribution</p>
+        </div>
+        <Button 
+          onClick={() => setShowCreate(true)}
+          className="bg-teal-500 hover:bg-teal-400 text-slate-950 rounded-full"
+        >
+          <Plus className="w-4 h-4 mr-2" />
+          New Deal
+        </Button>
+      </div>
+
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {[1,2,3].map(i => <Skeleton key={i} className="h-48 bg-slate-800" />)}
+        </div>
+      ) : deals.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {deals.map((deal, i) => (
+            <motion.div
+              key={deal.deal_id}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.05 }}
+            >
+              <Card className="bg-slate-900/50 border-slate-800 hover:border-teal-500/30 transition-all">
+                <CardContent className="p-6">
+                  <div className="flex items-start justify-between mb-4">
+                    <div className="w-12 h-12 rounded-xl bg-slate-800/50 flex items-center justify-center">
+                      <Briefcase className="w-6 h-6 text-teal-400" />
+                    </div>
+                    <Badge className={getStatusColor(deal.status)}>
+                      {deal.status}
+                    </Badge>
+                  </div>
+                  <h3 className="text-lg font-semibold text-white mb-2">{deal.name}</h3>
+                  <div className="space-y-2 text-sm text-slate-400">
+                    <p><span className="text-slate-500">Startup:</span> {deal.startup_name}</p>
+                    <p><span className="text-slate-500">Fund:</span> {deal.fund_name}</p>
+                    <p><span className="text-slate-500">Stage:</span> <span className="capitalize">{deal.stage?.replace('_', ' ')}</span></p>
+                    {deal.amount && (
+                      <p><span className="text-slate-500">Amount:</span> {deal.currency} {deal.amount.toLocaleString()}</p>
+                    )}
+                  </div>
+                  {deal.team_members?.length > 0 && (
+                    <div className="mt-4 pt-4 border-t border-slate-700">
+                      <p className="text-xs text-slate-500 mb-2">Deal Team</p>
+                      <div className="flex flex-wrap gap-1">
+                        {deal.team_members.slice(0, 3).map((memberId, j) => {
+                          const member = entities.find(e => e.entity_id === memberId);
+                          return member ? (
+                            <Badge key={j} variant="outline" className="text-xs border-slate-600 text-slate-400">
+                              {member.name}
+                            </Badge>
+                          ) : null;
+                        })}
+                        {deal.team_members.length > 3 && (
+                          <Badge variant="outline" className="text-xs border-slate-600 text-slate-500">
+                            +{deal.team_members.length - 3}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </motion.div>
+          ))}
+        </div>
+      ) : (
+        <div className="text-center py-20 text-slate-500">
+          <Briefcase className="w-16 h-16 mx-auto mb-4 opacity-30" />
+          <p className="text-lg">No deals yet</p>
+          <p className="text-sm mt-2">Record your portfolio investments and deal attributions</p>
+        </div>
+      )}
+
+      <CreateDealModal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        funds={funds}
+        startups={startups}
+        people={people}
+        onCreated={fetchDeals}
+      />
+    </div>
+  );
+};
+
+// ============== CREATE DEAL MODAL ==============
+const CreateDealModal = ({ open, onClose, funds, startups, people, onCreated }) => {
+  const [name, setName] = useState('');
+  const [fundId, setFundId] = useState('');
+  const [startupId, setStartupId] = useState('');
+  const [dealType, setDealType] = useState('investment');
+  const [stage, setStage] = useState('seed');
+  const [amount, setAmount] = useState('');
+  const [currency, setCurrency] = useState('NZD');
+  const [equityPercentage, setEquityPercentage] = useState('');
+  const [notes, setNotes] = useState('');
+  const [teamMembers, setTeamMembers] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async () => {
+    if (!name || !fundId || !startupId) {
+      toast.error('Please fill in required fields');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await api.post('/deals', {
+        name,
+        fund_id: fundId,
+        startup_id: startupId,
+        deal_type: dealType,
+        stage,
+        amount: amount ? parseFloat(amount) : null,
+        currency,
+        equity_percentage: equityPercentage ? parseFloat(equityPercentage) : null,
+        notes,
+        team_members: teamMembers
+      });
+      toast.success('Deal created with connections!');
+      setName('');
+      setFundId('');
+      setStartupId('');
+      setAmount('');
+      setEquityPercentage('');
+      setNotes('');
+      setTeamMembers([]);
+      onClose();
+      onCreated();
+    } catch (error) {
+      toast.error('Failed to create deal');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="bg-slate-900 border-slate-800 max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="text-white font-['Outfit']">New Deal / Investment</DialogTitle>
+          <DialogDescription className="text-slate-400">
+            Create a deal to link funds, startups, and team members
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 py-4">
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Deal Name *</label>
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g., TechNova Seed Round"
+              className="bg-slate-950/50 border-slate-700 text-white"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Fund *</label>
+              <Select value={fundId} onValueChange={setFundId}>
+                <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white">
+                  <SelectValue placeholder="Select fund" />
+                </SelectTrigger>
+                <SelectContent className="bg-slate-900 border-slate-700">
+                  {funds.map(f => (
+                    <SelectItem key={f.entity_id} value={f.entity_id} className="text-white">
+                      {f.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Startup *</label>
+              <Select value={startupId} onValueChange={setStartupId}>
+                <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white">
+                  <SelectValue placeholder="Select startup" />
+                </SelectTrigger>
+                <SelectContent className="bg-slate-900 border-slate-700">
+                  {startups.map(s => (
+                    <SelectItem key={s.entity_id} value={s.entity_id} className="text-white">
+                      {s.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Deal Type</label>
+              <Select value={dealType} onValueChange={setDealType}>
+                <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="bg-slate-900 border-slate-700">
+                  <SelectItem value="investment" className="text-white">Investment</SelectItem>
+                  <SelectItem value="follow_on" className="text-white">Follow-on</SelectItem>
+                  <SelectItem value="exit" className="text-white">Exit</SelectItem>
+                  <SelectItem value="write_off" className="text-white">Write-off</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Stage</label>
+              <Select value={stage} onValueChange={setStage}>
+                <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="bg-slate-900 border-slate-700">
+                  <SelectItem value="pre_seed" className="text-white">Pre-Seed</SelectItem>
+                  <SelectItem value="seed" className="text-white">Seed</SelectItem>
+                  <SelectItem value="series_a" className="text-white">Series A</SelectItem>
+                  <SelectItem value="series_b" className="text-white">Series B</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-4">
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Amount</label>
+              <Input
+                type="number"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="1000000"
+                className="bg-slate-950/50 border-slate-700 text-white"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Currency</label>
+              <Select value={currency} onValueChange={setCurrency}>
+                <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="bg-slate-900 border-slate-700">
+                  <SelectItem value="NZD" className="text-white">NZD</SelectItem>
+                  <SelectItem value="USD" className="text-white">USD</SelectItem>
+                  <SelectItem value="AUD" className="text-white">AUD</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Equity %</label>
+              <Input
+                type="number"
+                value={equityPercentage}
+                onChange={(e) => setEquityPercentage(e.target.value)}
+                placeholder="10"
+                className="bg-slate-950/50 border-slate-700 text-white"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Deal Team (select people involved)</label>
+            <div className="flex flex-wrap gap-2 p-3 rounded-lg bg-slate-950/50 border border-slate-700 max-h-24 overflow-y-auto">
+              {people.map(p => (
+                <Badge
+                  key={p.entity_id}
+                  variant={teamMembers.includes(p.entity_id) ? "default" : "outline"}
+                  className={`cursor-pointer ${
+                    teamMembers.includes(p.entity_id) 
+                      ? 'bg-indigo-500 text-white' 
+                      : 'border-slate-600 text-slate-400'
+                  }`}
+                  onClick={() => setTeamMembers(prev => 
+                    prev.includes(p.entity_id) 
+                      ? prev.filter(id => id !== p.entity_id)
+                      : [...prev, p.entity_id]
+                  )}
+                >
+                  {p.name}
+                </Badge>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Notes</label>
+            <Textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Deal notes..."
+              className="bg-slate-950/50 border-slate-700 text-white"
+            />
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose} className="text-slate-400">Cancel</Button>
+          <Button 
+            onClick={handleSubmit}
+            disabled={loading || !name || !fundId || !startupId}
+            className="bg-teal-500 hover:bg-teal-400 text-slate-950"
+          >
+            {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+            Create Deal
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
 // ============== APP ROUTER ==============
 const AppRouter = () => {
   const location = useLocation();
@@ -3655,6 +4149,7 @@ const AppRouter = () => {
       <Route path="/startups/:id" element={<ProtectedRoute><Layout><EntityDetailPage /></Layout></ProtectedRoute>} />
       <Route path="/funds" element={<ProtectedRoute><Layout><EntityListPage entityType="fund" title="Funds" icon={DollarSign} /></Layout></ProtectedRoute>} />
       <Route path="/funds/:id" element={<ProtectedRoute><Layout><EntityDetailPage /></Layout></ProtectedRoute>} />
+      <Route path="/deals" element={<ProtectedRoute><Layout><DealsPage /></Layout></ProtectedRoute>} />
       <Route path="/projects" element={<ProtectedRoute><Layout><EntityListPage entityType="project" title="Projects & Ideas" icon={Lightbulb} /></Layout></ProtectedRoute>} />
       <Route path="/projects/:id" element={<ProtectedRoute><Layout><EntityDetailPage /></Layout></ProtectedRoute>} />
       <Route path="/people" element={<ProtectedRoute><Layout><EntityListPage entityType="people" title="People" icon={Users} /></Layout></ProtectedRoute>} />

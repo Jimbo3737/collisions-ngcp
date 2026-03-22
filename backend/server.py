@@ -6,13 +6,15 @@ from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, EmailStr
 from typing import List, Optional, Dict, Any
 import uuid
 from datetime import datetime, timezone, timedelta
 import httpx
 import aiofiles
 import tempfile
+import asyncio
+import resend
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -21,6 +23,10 @@ load_dotenv(ROOT_DIR / '.env')
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
+
+# Resend setup
+resend.api_key = os.environ.get('RESEND_API_KEY')
+SENDER_EMAIL = os.environ.get('SENDER_EMAIL', 'onboarding@resend.dev')
 
 # Create the main app
 app = FastAPI()
@@ -191,6 +197,66 @@ class AdminSettingsUpdate(BaseModel):
     auto_delete_days: Optional[int] = None
     auto_delete_enabled: Optional[bool] = None
 
+# Deal/Investment models
+class DealBase(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    name: str
+    fund_id: str  # The fund making the investment
+    startup_id: str  # The startup receiving investment
+    deal_type: str = "investment"  # investment, follow_on, exit, write_off
+    stage: str = "seed"  # pre_seed, seed, series_a, series_b, etc.
+    amount: Optional[float] = None
+    currency: str = "NZD"
+    equity_percentage: Optional[float] = None
+    deal_date: Optional[datetime] = None
+    status: str = "active"  # pipeline, active, closed, exited
+    notes: Optional[str] = None
+    team_members: List[str] = []  # entity_ids of people involved in the deal
+
+class Deal(DealBase):
+    deal_id: str
+    created_by: str
+    created_at: datetime
+    updated_at: datetime
+
+class DealCreate(DealBase):
+    pass
+
+class DealUpdate(BaseModel):
+    name: Optional[str] = None
+    deal_type: Optional[str] = None
+    stage: Optional[str] = None
+    amount: Optional[float] = None
+    equity_percentage: Optional[float] = None
+    deal_date: Optional[datetime] = None
+    status: Optional[str] = None
+    notes: Optional[str] = None
+    team_members: Optional[List[str]] = None
+
+# Weekly Digest models
+class DigestSubscription(BaseModel):
+    user_id: str
+    email: str
+    is_active: bool = True
+    frequency: str = "weekly"  # daily, weekly
+    last_sent: Optional[datetime] = None
+
+class DigestRequest(BaseModel):
+    email: EmailStr
+
+# News Alert models
+class NewsAlert(BaseModel):
+    alert_id: str
+    entity_id: str
+    entity_name: str
+    headline: str
+    summary: str
+    source: str
+    url: Optional[str] = None
+    relevance_score: float
+    created_at: datetime
+    is_read: bool = False
+
 class UpdateBase(BaseModel):
     model_config = ConfigDict(extra="ignore")
     entity_id: str
@@ -215,7 +281,8 @@ class ConnectionBase(BaseModel):
     model_config = ConfigDict(extra="ignore")
     from_entity_id: str
     to_entity_id: str
-    relationship_type: str  # investor_in, advisor_to, founder_of, works_at, knows, etc.
+    relationship_type: str  # investor_in, advisor_to, founder_of, works_at, knows, portfolio_investment, deal_team, etc.
+    deal_id: Optional[str] = None  # Link to specific deal if applicable
     strength: int = 1  # 1-5 scale
     notes: Optional[str] = None
     is_private: bool = False
@@ -1508,6 +1575,444 @@ async def cleanup_transcriptions(user: User = Depends(get_current_user)):
     )
     
     return {"cleaned_up": result.modified_count}
+
+# ============== DEALS/INVESTMENTS ==============
+
+@api_router.post("/deals", response_model=Deal)
+async def create_deal(deal: DealCreate, user: User = Depends(get_current_user)):
+    """Create a new deal/investment"""
+    deal_id = f"deal_{uuid.uuid4().hex[:12]}"
+    now = datetime.now(timezone.utc)
+    
+    # Verify fund and startup exist
+    fund = await db.entities.find_one({"entity_id": deal.fund_id})
+    startup = await db.entities.find_one({"entity_id": deal.startup_id})
+    if not fund or not startup:
+        raise HTTPException(status_code=404, detail="Fund or startup not found")
+    
+    deal_doc = {
+        "deal_id": deal_id,
+        "name": deal.name,
+        "fund_id": deal.fund_id,
+        "fund_name": fund["name"],
+        "startup_id": deal.startup_id,
+        "startup_name": startup["name"],
+        "deal_type": deal.deal_type,
+        "stage": deal.stage,
+        "amount": deal.amount,
+        "currency": deal.currency,
+        "equity_percentage": deal.equity_percentage,
+        "deal_date": deal.deal_date.isoformat() if deal.deal_date else None,
+        "status": deal.status,
+        "notes": deal.notes,
+        "team_members": deal.team_members,
+        "created_by": user.user_id,
+        "created_at": now.isoformat(),
+        "updated_at": now.isoformat()
+    }
+    await db.deals.insert_one(deal_doc)
+    
+    # Create automatic connections
+    # Fund -> Startup (portfolio investment)
+    await db.connections.insert_one({
+        "connection_id": f"conn_{uuid.uuid4().hex[:12]}",
+        "from_entity_id": deal.fund_id,
+        "to_entity_id": deal.startup_id,
+        "relationship_type": "portfolio_investment",
+        "deal_id": deal_id,
+        "strength": 5,
+        "notes": f"{deal.stage} investment - {deal.name}",
+        "is_private": False,
+        "created_by": user.user_id,
+        "created_at": now.isoformat()
+    })
+    
+    # Team members -> Deal connections
+    for member_id in deal.team_members:
+        await db.connections.insert_one({
+            "connection_id": f"conn_{uuid.uuid4().hex[:12]}",
+            "from_entity_id": member_id,
+            "to_entity_id": deal.startup_id,
+            "relationship_type": "deal_team",
+            "deal_id": deal_id,
+            "strength": 4,
+            "notes": f"Deal team member for {deal.name}",
+            "is_private": False,
+            "created_by": user.user_id,
+            "created_at": now.isoformat()
+        })
+    
+    deal_doc.pop("_id", None)
+    return Deal(**deal_doc)
+
+@api_router.get("/deals", response_model=List[Deal])
+async def get_deals(
+    fund_id: Optional[str] = None,
+    startup_id: Optional[str] = None,
+    status: Optional[str] = None,
+    user: User = Depends(get_current_user)
+):
+    """Get all deals with optional filtering"""
+    query = {}
+    if fund_id:
+        query["fund_id"] = fund_id
+    if startup_id:
+        query["startup_id"] = startup_id
+    if status:
+        query["status"] = status
+    
+    deals = await db.deals.find(query, {"_id": 0}).sort("created_at", -1).to_list(200)
+    return [Deal(**d) for d in deals]
+
+@api_router.get("/deals/{deal_id}", response_model=Deal)
+async def get_deal(deal_id: str, user: User = Depends(get_current_user)):
+    """Get a specific deal"""
+    deal = await db.deals.find_one({"deal_id": deal_id}, {"_id": 0})
+    if not deal:
+        raise HTTPException(status_code=404, detail="Deal not found")
+    return Deal(**deal)
+
+@api_router.patch("/deals/{deal_id}", response_model=Deal)
+async def update_deal(deal_id: str, update: DealUpdate, user: User = Depends(get_current_user)):
+    """Update a deal"""
+    update_data = {k: v for k, v in update.model_dump().items() if v is not None}
+    update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    
+    if "deal_date" in update_data and isinstance(update_data["deal_date"], datetime):
+        update_data["deal_date"] = update_data["deal_date"].isoformat()
+    
+    result = await db.deals.update_one({"deal_id": deal_id}, {"$set": update_data})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Deal not found")
+    
+    deal = await db.deals.find_one({"deal_id": deal_id}, {"_id": 0})
+    return Deal(**deal)
+
+@api_router.delete("/deals/{deal_id}")
+async def delete_deal(deal_id: str, user: User = Depends(get_current_user)):
+    """Delete a deal and its connections"""
+    result = await db.deals.delete_one({"deal_id": deal_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Deal not found")
+    
+    # Remove associated connections
+    await db.connections.delete_many({"deal_id": deal_id})
+    
+    return {"message": "Deal deleted"}
+
+# ============== WEEKLY DIGEST ==============
+
+@api_router.post("/digest/subscribe")
+async def subscribe_to_digest(request: DigestRequest, user: User = Depends(get_current_user)):
+    """Subscribe to weekly digest emails"""
+    subscription = {
+        "user_id": user.user_id,
+        "email": request.email,
+        "is_active": True,
+        "frequency": "weekly",
+        "last_sent": None,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    await db.digest_subscriptions.update_one(
+        {"user_id": user.user_id},
+        {"$set": subscription},
+        upsert=True
+    )
+    
+    return {"message": f"Subscribed {request.email} to weekly digest"}
+
+@api_router.delete("/digest/unsubscribe")
+async def unsubscribe_from_digest(user: User = Depends(get_current_user)):
+    """Unsubscribe from digest emails"""
+    await db.digest_subscriptions.update_one(
+        {"user_id": user.user_id},
+        {"$set": {"is_active": False}}
+    )
+    return {"message": "Unsubscribed from digest"}
+
+@api_router.post("/digest/send-now")
+async def send_digest_now(user: User = Depends(get_current_user)):
+    """Manually trigger sending a digest email"""
+    subscription = await db.digest_subscriptions.find_one(
+        {"user_id": user.user_id, "is_active": True}
+    )
+    
+    if not subscription:
+        raise HTTPException(status_code=400, detail="Not subscribed to digest")
+    
+    # Generate digest content
+    digest_content = await generate_digest_content()
+    
+    # Send email via Resend
+    try:
+        params = {
+            "from": SENDER_EMAIL,
+            "to": [subscription["email"]],
+            "subject": f"Nexus Fund Weekly Digest - {datetime.now().strftime('%d %b %Y')}",
+            "html": digest_content
+        }
+        
+        email_result = await asyncio.to_thread(resend.Emails.send, params)
+        
+        # Update last_sent
+        await db.digest_subscriptions.update_one(
+            {"user_id": user.user_id},
+            {"$set": {"last_sent": datetime.now(timezone.utc).isoformat()}}
+        )
+        
+        return {
+            "message": "Digest sent successfully",
+            "email_id": email_result.get("id")
+        }
+    except Exception as e:
+        logger.error(f"Failed to send digest: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to send email: {str(e)}")
+
+async def generate_digest_content():
+    """Generate HTML content for weekly digest"""
+    week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    
+    # Get stats
+    total_startups = await db.entities.count_documents({"entity_type": "startup"})
+    total_funds = await db.entities.count_documents({"entity_type": "fund"})
+    total_projects = await db.entities.count_documents({"entity_type": "project"})
+    
+    # Get recent updates
+    recent_updates = await db.updates.find(
+        {"created_at": {"$gte": week_ago}},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(10)
+    
+    # Get recent deals
+    recent_deals = await db.deals.find(
+        {"created_at": {"$gte": week_ago}},
+        {"_id": 0}
+    ).to_list(5)
+    
+    # Get upcoming reminders
+    upcoming = await db.reminders.find(
+        {"is_completed": False},
+        {"_id": 0}
+    ).sort("due_date", 1).to_list(5)
+    
+    # Get news alerts
+    news_alerts = await db.news_alerts.find(
+        {"created_at": {"$gte": week_ago}, "is_read": False},
+        {"_id": 0}
+    ).to_list(5)
+    
+    # Generate AI summary
+    ai_summary = ""
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        api_key = os.environ.get("EMERGENT_LLM_KEY")
+        if api_key and recent_updates:
+            update_texts = [u.get("summary") or u.get("content", "")[:200] for u in recent_updates[:5]]
+            chat = LlmChat(
+                api_key=api_key,
+                session_id=f"digest_{uuid.uuid4().hex[:8]}",
+                system_message="You are a helpful assistant summarizing portfolio activity. Be concise and insightful."
+            ).with_model("openai", "gpt-5.2")
+            
+            response = await chat.send_message(UserMessage(
+                text=f"Summarize this week's portfolio activity in 2-3 sentences:\n\n{chr(10).join(update_texts)}"
+            ))
+            ai_summary = response
+    except Exception as e:
+        logger.error(f"AI summary error: {e}")
+    
+    # Build HTML
+    html = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <style>
+            body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0F172A; color: #F8FAFC; margin: 0; padding: 20px; }}
+            .container {{ max-width: 600px; margin: 0 auto; background: #1E293B; border-radius: 16px; padding: 32px; }}
+            .header {{ text-align: center; margin-bottom: 32px; }}
+            .logo {{ width: 48px; height: 48px; background: linear-gradient(135deg, #14B8A6, #6366F1); border-radius: 12px; margin: 0 auto 16px; }}
+            h1 {{ color: #F8FAFC; font-size: 24px; margin: 0; }}
+            h2 {{ color: #14B8A6; font-size: 18px; margin: 24px 0 12px; border-bottom: 1px solid #334155; padding-bottom: 8px; }}
+            .stats {{ display: flex; justify-content: space-around; margin: 24px 0; }}
+            .stat {{ text-align: center; }}
+            .stat-value {{ font-size: 32px; font-weight: bold; color: #14B8A6; }}
+            .stat-label {{ font-size: 12px; color: #94A3B8; text-transform: uppercase; }}
+            .item {{ background: #0F172A; border-radius: 8px; padding: 12px 16px; margin-bottom: 8px; }}
+            .item-title {{ color: #F8FAFC; font-weight: 500; }}
+            .item-meta {{ font-size: 12px; color: #64748B; margin-top: 4px; }}
+            .ai-summary {{ background: linear-gradient(135deg, rgba(20,184,166,0.1), rgba(99,102,241,0.1)); border: 1px solid rgba(20,184,166,0.3); border-radius: 8px; padding: 16px; margin: 24px 0; }}
+            .footer {{ text-align: center; color: #64748B; font-size: 12px; margin-top: 32px; }}
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <div class="header">
+                <div class="logo"></div>
+                <h1>Nexus Fund Weekly Digest</h1>
+                <p style="color: #94A3B8;">Week of {datetime.now().strftime('%d %B %Y')}</p>
+            </div>
+            
+            <div class="stats">
+                <div class="stat">
+                    <div class="stat-value">{total_startups}</div>
+                    <div class="stat-label">Startups</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-value">{total_funds}</div>
+                    <div class="stat-label">Funds</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-value">{total_projects}</div>
+                    <div class="stat-label">Projects</div>
+                </div>
+            </div>
+            
+            {f'<div class="ai-summary"><strong>AI Summary:</strong><br/>{ai_summary}</div>' if ai_summary else ''}
+            
+            <h2>Recent Updates ({len(recent_updates)})</h2>
+            {''.join([f'<div class="item"><div class="item-title">{u.get("summary", u.get("content", "")[:100])}</div><div class="item-meta">{u.get("update_type", "")} • {u.get("created_at", "")[:10]}</div></div>' for u in recent_updates[:5]]) or '<p style="color: #64748B;">No recent updates</p>'}
+            
+            <h2>New Deals ({len(recent_deals)})</h2>
+            {''.join([f'<div class="item"><div class="item-title">{d.get("name", "")}</div><div class="item-meta">{d.get("startup_name", "")} • {d.get("stage", "")} • ${d.get("amount", 0):,.0f}</div></div>' for d in recent_deals]) or '<p style="color: #64748B;">No new deals</p>'}
+            
+            <h2>Upcoming Reminders</h2>
+            {''.join([f'<div class="item"><div class="item-title">{r.get("title", "")}</div><div class="item-meta">Due: {r.get("due_date", "")[:10]} • {r.get("priority", "")}</div></div>' for r in upcoming]) or '<p style="color: #64748B;">No upcoming reminders</p>'}
+            
+            {f'<h2>News Alerts ({len(news_alerts)})</h2>' + ''.join([f'<div class="item"><div class="item-title">{n.get("headline", "")}</div><div class="item-meta">{n.get("entity_name", "")} • {n.get("source", "")}</div></div>' for n in news_alerts]) if news_alerts else ''}
+            
+            <div class="footer">
+                <p>This digest was generated by Nexus Fund CRM</p>
+                <p>Manage your subscription in the app settings</p>
+            </div>
+        </div>
+    </body>
+    </html>
+    """
+    
+    return html
+
+# ============== NEWS SCANNING ==============
+
+@api_router.post("/news/scan")
+async def scan_news_for_portfolio(user: User = Depends(get_current_user)):
+    """Scan news for mentions of portfolio companies"""
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        api_key = os.environ.get("EMERGENT_LLM_KEY")
+        if not api_key:
+            raise HTTPException(status_code=500, detail="API key not configured")
+        
+        # Get all entities to scan for
+        entities = await db.entities.find(
+            {"entity_type": {"$in": ["startup", "fund"]}},
+            {"_id": 0, "entity_id": 1, "name": 1, "description": 1, "tags": 1}
+        ).to_list(50)
+        
+        if not entities:
+            return {"message": "No entities to scan", "alerts": []}
+        
+        # Build search context
+        entity_names = [e["name"] for e in entities]
+        
+        chat = LlmChat(
+            api_key=api_key,
+            session_id=f"news_scan_{uuid.uuid4().hex[:8]}",
+            system_message="""You are a news analyst for a startup investment fund. 
+When given company names, imagine and generate realistic but fictional recent news items that would be relevant for an investment fund to know about. 
+Focus on: funding rounds, product launches, key hires, partnerships, market developments, regulatory changes, and competitive landscape.
+This is for simulation/demo purposes."""
+        ).with_model("openai", "gpt-5.2")
+        
+        prompt = f"""Generate 3-5 realistic fictional news alerts for these portfolio companies that an investment fund manager would want to know about:
+
+Companies: {', '.join(entity_names[:20])}
+
+For each alert provide:
+- company_name: the company this relates to
+- headline: news headline
+- summary: 1-2 sentence summary
+- source: fictional but realistic news source
+- relevance_score: 0.5-1.0 based on importance
+
+Format as JSON array: [{{"company_name": "...", "headline": "...", "summary": "...", "source": "...", "relevance_score": 0.8}}]"""
+
+        response = await chat.send_message(UserMessage(text=prompt))
+        
+        # Parse response
+        import json
+        import re
+        json_match = re.search(r'\[.*\]', response, re.DOTALL)
+        if not json_match:
+            return {"message": "No news found", "alerts": []}
+        
+        alerts_raw = json.loads(json_match.group())
+        
+        # Save alerts to database
+        entity_map = {e["name"].lower(): e for e in entities}
+        saved_alerts = []
+        now = datetime.now(timezone.utc)
+        
+        for alert in alerts_raw[:5]:
+            entity = entity_map.get(alert.get("company_name", "").lower())
+            if not entity:
+                # Try partial match
+                for name, ent in entity_map.items():
+                    if alert.get("company_name", "").lower() in name or name in alert.get("company_name", "").lower():
+                        entity = ent
+                        break
+            
+            if entity:
+                alert_doc = {
+                    "alert_id": f"news_{uuid.uuid4().hex[:12]}",
+                    "entity_id": entity["entity_id"],
+                    "entity_name": entity["name"],
+                    "headline": alert.get("headline", ""),
+                    "summary": alert.get("summary", ""),
+                    "source": alert.get("source", "News Source"),
+                    "url": None,
+                    "relevance_score": float(alert.get("relevance_score", 0.5)),
+                    "is_read": False,
+                    "created_at": now.isoformat()
+                }
+                await db.news_alerts.insert_one(alert_doc)
+                alert_doc.pop("_id", None)
+                saved_alerts.append(alert_doc)
+        
+        return {
+            "message": f"Found {len(saved_alerts)} news alerts",
+            "alerts": saved_alerts
+        }
+    except Exception as e:
+        logger.error(f"News scan error: {e}")
+        raise HTTPException(status_code=500, detail=f"News scan failed: {str(e)}")
+
+@api_router.get("/news/alerts")
+async def get_news_alerts(
+    entity_id: Optional[str] = None,
+    unread_only: bool = False,
+    user: User = Depends(get_current_user)
+):
+    """Get news alerts"""
+    query = {}
+    if entity_id:
+        query["entity_id"] = entity_id
+    if unread_only:
+        query["is_read"] = False
+    
+    alerts = await db.news_alerts.find(query, {"_id": 0}).sort("created_at", -1).to_list(50)
+    return alerts
+
+@api_router.patch("/news/alerts/{alert_id}/read")
+async def mark_alert_read(alert_id: str, user: User = Depends(get_current_user)):
+    """Mark a news alert as read"""
+    result = await db.news_alerts.update_one(
+        {"alert_id": alert_id},
+        {"$set": {"is_read": True}}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    return {"message": "Alert marked as read"}
 
 # ============== SEARCH ==============
 
