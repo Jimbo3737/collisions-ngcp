@@ -32,6 +32,9 @@ Build a CRM system for a government-backed startup fund investing directly from 
 - **Settings** - Admin settings for auto-delete (configurable days)
 - AI matching suggestions
 - Portfolio scan for insights
+- **Deals/Investments** - Full CRUD for tracking investment deals between funds and startups
+- **Weekly Digest** - Email digest subscription and sending via Resend API
+- **News Scanning** - AI-powered news alerts for portfolio companies
 
 ### Frontend (React + Tailwind + Shadcn)
 - Landing page with hero section
@@ -47,11 +50,13 @@ Build a CRM system for a government-backed startup fund investing directly from 
 - Tier indicators on entity cards
 - Bulk tagging functionality
 - Filtering and sorting on all entity lists
+- **Deals Page** - Track investments with fund/startup connections, amounts, and stages
 
 ### Integrations
 - OpenAI GPT-5.2 for text analysis and chatbot
 - OpenAI Whisper for voice transcription
 - Emergent Google OAuth for authentication
+- **Resend** - For sending weekly digest emails
 
 ## Key Features
 
@@ -92,6 +97,9 @@ Build a CRM system for a government-backed startup fund investing directly from 
 - [x] Meeting transcription workflow
 - [x] Tag management
 - [x] Reminders
+- [x] Deals/Investments tracking
+- [x] Weekly Digest emails (Resend)
+- [x] News Scanning for portfolio
 
 ### P1 - High Priority (Next Phase)
 - [ ] Microsoft Azure AD SSO
@@ -99,6 +107,7 @@ Build a CRM system for a government-backed startup fund investing directly from 
 - [ ] Companies Office NZ API integration
 - [ ] Push notifications for reminders
 - [ ] Entity edit modal
+- [ ] Deal analytics dashboard
 
 ### P2 - Medium Priority
 - [ ] Advanced network graph (force-directed)
