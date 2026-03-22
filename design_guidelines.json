@@ -1,0 +1,166 @@
+{
+  "identity": {
+    "name": "Nexus Fund CRM",
+    "theme": "Bioluminescent Constellation",
+    "description": "A professional yet friendly CRM for government-backed startup funding. Dark mode first, featuring organic network visualizations and approachable AI interactions.",
+    "emotional_tone": "Trustworthy, Connected, Insightful, Approachable",
+    "design_archetype": "The Friendly Futurist (Archetype 5 + 1 Mix)"
+  },
+  "typography": {
+    "font_family": {
+      "headings": "Outfit, sans-serif",
+      "body": "Inter, sans-serif",
+      "mono": "JetBrains Mono, monospace"
+    },
+    "scale": {
+      "h1": "text-4xl md:text-5xl font-bold tracking-tight",
+      "h2": "text-3xl md:text-4xl font-semibold tracking-tight",
+      "h3": "text-2xl font-semibold tracking-normal",
+      "body": "text-base leading-relaxed text-slate-300",
+      "small": "text-sm text-slate-400"
+    },
+    "installation": "Add <link href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@400;500;600;700&display=swap' rel='stylesheet'> to public/index.html"
+  },
+  "colors": {
+    "palette": {
+      "background": "#020617", 
+      "foreground": "#F8FAFC", 
+      "primary": "#14B8A6", 
+      "primary_foreground": "#020617", 
+      "secondary": "#1E293B", 
+      "secondary_foreground": "#F8FAFC", 
+      "accent": "#6366F1", 
+      "accent_foreground": "#F8FAFC", 
+      "muted": "#0F172A", 
+      "muted_foreground": "#94A3B8", 
+      "card": "#0F172A", 
+      "card_foreground": "#F8FAFC", 
+      "border": "#1E293B", 
+      "input": "#1E293B", 
+      "ring": "#14B8A6" 
+    },
+    "gradients": {
+      "hero": "bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950",
+      "accent_glow": "bg-gradient-to-r from-teal-500/20 to-indigo-500/20 blur-3xl",
+      "glass": "bg-slate-900/60 backdrop-blur-xl border border-white/10"
+    },
+    "status": {
+      "success": "#10B981",
+      "warning": "#F59E0B",
+      "error": "#EF4444",
+      "info": "#3B82F6"
+    }
+  },
+  "layout_strategy": {
+    "dashboard_grid": "grid grid-cols-1 md:grid-cols-12 gap-6 p-6 md:p-8",
+    "bento_spans": {
+      "hero": "col-span-1 md:col-span-8 row-span-2",
+      "sidebar": "col-span-1 md:col-span-4 row-span-2",
+      "stat_card": "col-span-1 md:col-span-3",
+      "list_card": "col-span-1 md:col-span-6"
+    },
+    "spacing": {
+      "page_padding": "p-6 md:p-10",
+      "card_padding": "p-6",
+      "section_gap": "gap-8"
+    }
+  },
+  "components": {
+    "cards": {
+      "style": "bg-slate-900/50 backdrop-blur-md border border-slate-800 rounded-xl hover:border-teal-500/30 transition-all duration-300 shadow-lg",
+      "hover_effect": "hover:shadow-[0_0_20px_rgba(20,184,166,0.1)] hover:-translate-y-1"
+    },
+    "buttons": {
+      "primary": "bg-teal-500 hover:bg-teal-400 text-slate-950 font-semibold rounded-full px-6 py-2 transition-all shadow-[0_0_15px_rgba(20,184,166,0.4)]",
+      "secondary": "bg-slate-800 hover:bg-slate-700 text-white font-medium rounded-full px-6 py-2 border border-slate-700",
+      "ghost": "hover:bg-slate-800/50 text-slate-300 hover:text-white rounded-lg px-4 py-2"
+    },
+    "inputs": {
+      "style": "bg-slate-950/50 border-slate-800 focus:border-teal-500 focus:ring-1 focus:ring-teal-500/50 rounded-lg text-white placeholder:text-slate-600"
+    },
+    "voice_orb": {
+      "description": "Floating action button for voice input",
+      "style": "fixed bottom-8 right-8 w-16 h-16 bg-gradient-to-tr from-teal-500 to-indigo-500 rounded-full flex items-center justify-center shadow-[0_0_30px_rgba(20,184,166,0.5)] cursor-pointer hover:scale-110 transition-transform z-50 animate-pulse-slow"
+    }
+  },
+  "visual_enhancers": {
+    "textures": "Use subtle noise overlay on the main background: `bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20`",
+    "shadows": "shadow-xl shadow-black/40",
+    "borders": "1px solid rgba(255,255,255,0.08)",
+    "glassmorphism": "Ensure backdrop-filter is supported or fallback to solid slate-900"
+  },
+  "motion": {
+    "page_transition": "initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.3 }}",
+    "hover_scale": "whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}",
+    "list_stagger": {
+      "container": "variants={{ hidden: { opacity: 0 }, show: { opacity: 1, transition: { staggerChildren: 0.1 } } }}",
+      "item": "variants={{ hidden: { opacity: 0, y: 20 }, show: { opacity: 1, y: 0 } }}"
+    }
+  },
+  "libraries": {
+    "icons": "lucide-react",
+    "charts": "recharts",
+    "network_graph": "react-force-graph-2d (if complex) or simple SVG/Canvas for lighter implementation",
+    "animations": "framer-motion",
+    "toast": "sonner",
+    "date": "date-fns"
+  },
+  "image_urls": {
+    "people": [
+      {
+        "url": "https://images.unsplash.com/photo-1579983926774-399a9cb765c3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2MTJ8MHwxfHNlYXJjaHwzfHxwcm9mZXNzaW9uYWwlMjBoZWFkc2hvdCUyMHNtaWxlJTIwZGl2ZXJzZXxlbnwwfHx8fDE3NzQxNzA0NTd8MA&ixlib=rb-4.1.0&q=85",
+        "alt": "Male Investor Portrait"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1683126257862-cbe1540e77c7?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2MTJ8MHwxfHNlYXJjaHw0fHxwcm9mZXNzaW9uYWwlMjBoZWFkc2hvdCUyMHNtaWxlJTIwZGl2ZXJzZXxlbnwwfHx8fDE3NzQxNzA0NTd8MA&ixlib=rb-4.1.0&q=85",
+        "alt": "Female Founder Portrait"
+      },
+       {
+        "url": "https://images.unsplash.com/photo-1675526607070-f5cbd71dde92?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2MTJ8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjBoZWFkc2hvdCUyMHNtaWxlJTIwZGl2ZXJzZXxlbnwwfHx8fDE3NzQxNzA0NTd8MA&ixlib=rb-4.1.0&q=85",
+        "alt": "Female Advisor Portrait"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1755190897791-7040dfdb988f?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2MTJ8MHwxfHNlYXJjaHwyfHxwcm9mZXNzaW9uYWwlMjBoZWFkc2hvdCUyMHNtaWxlJTIwZGl2ZXJzZXxlbnwwfHx8fDE3NzQxNzA0NTd8MA&ixlib=rb-4.1.0&q=85",
+        "alt": "Male Partner Portrait"
+      }
+    ],
+    "context": [
+      {
+        "url": "https://images.unsplash.com/photo-1758873269317-51888e824b28?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1Mjh8MHwxfHNlYXJjaHwxfHxkaXZlcnNlJTIwc3RhcnR1cCUyMHRlYW0lMjBtZWV0aW5nJTIwbW9kZXJuJTIwb2ZmaWNlfGVufDB8fHx8MTc3NDE3MDQ1N3ww&ixlib=rb-4.1.0&q=85",
+        "alt": "Team Meeting"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1758873269320-372f7ad170f0?crop=entropy&cs=srgb\u0026fm=jpg\u0026ixid=M3w4NjA1Mjh8MHwxfHNlYXJjaHwyfHxkaXZlcnNlJTIwc3RhcnR1cCUyMHRlYW0lMjBtZWV0aW5nJTIwbW9kZXJuJTIwb2ZmaWNlfGVufDB8fHx8MTc3NDE3MDQ1N3ww\u0026ixlib=rb-4.1.0\u0026q=85",
+        "alt": "Collaboration"
+      }
+    ],
+    "logos": [
+       {
+        "url": "https://images.unsplash.com/photo-1759724369762-376e0a29478b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2ODl8MHwxfHNlYXJjaHwyfHx0ZWNoJTIwc3RhcnR1cCUyMGxvZ28lMjBtb2Rlcm4lMjBtaW5pbWFsaXN0fGVufDB8fHx8MTc3NDE3MDQ1OHww&ixlib=rb-4.1.0&q=85",
+        "alt": "Tech Logo 1"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1759262305289-5f9abe6dbade?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2ODl8MHwxfHNlYXJjaHw0fHx0ZWNoJTIwc3RhcnR1cCUyMGxvZ28lMjBtb2Rlcm4lMjBtaW5pbWFsaXN0fGVufDB8fHx8MTc3NDE3MDQ1OHww&ixlib=rb-4.1.0&q=85",
+        "alt": "Tech Logo 2"
+      }
+    ]
+  },
+  "instructions_to_main_agent": [
+    "Install 'lucide-react', 'recharts', 'framer-motion', 'clsx', 'tailwind-merge', 'sonner' immediately.",
+    "Use 'react-router-dom' for navigation.",
+    "Implement the Layout component first with the Sidebar and Topbar.",
+    "Ensure ALL text in the dashboard has sufficient contrast against the slate-950 background. Use slate-300 for body text, not slate-500.",
+    "The 'Voice Update' feature should be accessible from anywhere via the Floating Action Button (Voice Orb).",
+    "Network graph should use 'force-graph' logic but can be mocked with simple SVGs for MVP if complexity is high.",
+    "Use standard HTML <audio> for playback but style it custom.",
+    "For the Landing Page, use a large Hero section with the 'Collaboration' image and a glass overlay."
+  ],
+  "UNIVERSAL_GUIDELINES": [
+    "Dark colors look good when used independently without gradients. DO NOT use dark colors as gradients",
+    "Create depth through layered design elements with z-index hierarchy",
+    "Use glass-morphism effects with backdrop filters (12-24px blur)",
+    "Every interaction needs micro-animations - hover states, transitions. Static = dead.",
+    "Use 2-3x more spacing than feels comfortable. Cramped designs look cheap.",
+    "Never use AI assistant Emojis like 🤖."
+  ]
+}
