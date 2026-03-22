@@ -267,6 +267,147 @@ class NexusFundAPITester:
         
         return success1
 
+    def test_chatbot_endpoint(self) -> bool:
+        """Test chatbot endpoint"""
+        self.log("Testing chatbot endpoint...")
+        
+        # Test chat without auth
+        success1, _ = self.run_test(
+            "Chat (No Auth)",
+            "POST",
+            "/chat",
+            401,
+            data={
+                "message": "Tell me about my portfolio",
+                "use_voice": False
+            }
+        )
+        
+        return success1
+
+    def test_meetings_endpoints(self) -> bool:
+        """Test meeting endpoints"""
+        self.log("Testing meeting endpoints...")
+        
+        # Test GET meetings without auth
+        success1, _ = self.run_test(
+            "Get Meetings (No Auth)",
+            "GET",
+            "/meetings",
+            401
+        )
+        
+        # Test POST meeting without auth
+        success2, _ = self.run_test(
+            "Create Meeting (No Auth)",
+            "POST",
+            "/meetings",
+            401,
+            data={
+                "title": "Test Meeting",
+                "description": "Test meeting description",
+                "entity_ids": [],
+                "meeting_type": "meeting"
+            }
+        )
+        
+        return success1 and success2
+
+    def test_reminders_endpoints(self) -> bool:
+        """Test reminder endpoints"""
+        self.log("Testing reminder endpoints...")
+        
+        # Test GET reminders without auth
+        success1, _ = self.run_test(
+            "Get Reminders (No Auth)",
+            "GET",
+            "/reminders",
+            401
+        )
+        
+        # Test POST reminder without auth
+        success2, _ = self.run_test(
+            "Create Reminder (No Auth)",
+            "POST",
+            "/reminders",
+            401,
+            data={
+                "entity_id": "test_entity",
+                "title": "Test Reminder",
+                "due_date": "2024-12-31T23:59:59Z",
+                "reminder_type": "follow_up",
+                "priority": "medium"
+            }
+        )
+        
+        return success1 and success2
+
+    def test_tags_endpoints(self) -> bool:
+        """Test tag management endpoints"""
+        self.log("Testing tag endpoints...")
+        
+        # Test GET tags without auth
+        success1, _ = self.run_test(
+            "Get Tags (No Auth)",
+            "GET",
+            "/tags",
+            401
+        )
+        
+        # Test POST tag without auth
+        success2, _ = self.run_test(
+            "Create Tag (No Auth)",
+            "POST",
+            "/tags",
+            401,
+            data={
+                "name": "test-tag",
+                "color": "#14B8A6",
+                "category": "general"
+            }
+        )
+        
+        # Test bulk tagging without auth
+        success3, _ = self.run_test(
+            "Bulk Tag Entities (No Auth)",
+            "POST",
+            "/entities/bulk-tag",
+            401,
+            data={
+                "entity_ids": ["test1", "test2"],
+                "tags_to_add": ["test-tag"],
+                "tags_to_remove": []
+            }
+        )
+        
+        return success1 and success2 and success3
+
+    def test_settings_endpoints(self) -> bool:
+        """Test admin settings endpoints"""
+        self.log("Testing settings endpoints...")
+        
+        # Test GET settings without auth
+        success1, _ = self.run_test(
+            "Get Settings (No Auth)",
+            "GET",
+            "/settings",
+            401
+        )
+        
+        # Test PATCH settings without auth
+        success2, _ = self.run_test(
+            "Update Settings (No Auth)",
+            "PATCH",
+            "/settings",
+            401,
+            data={
+                "auto_delete_days": 14,
+                "auto_delete_enabled": True
+            }
+        )
+        
+        return success1 and success2
+
     def run_all_tests(self) -> Dict[str, Any]:
         """Run all backend tests"""
         self.log("Starting Nexus Fund CRM Backend API Tests")
@@ -282,7 +423,12 @@ class NexusFundAPITester:
             "ai_endpoints": self.test_ai_endpoints(),
             "dashboard_endpoints": self.test_dashboard_endpoints(),
             "search_endpoint": self.test_search_endpoint(),
-            "transcription_endpoint": self.test_transcription_endpoint()
+            "transcription_endpoint": self.test_transcription_endpoint(),
+            "chatbot_endpoint": self.test_chatbot_endpoint(),
+            "meetings_endpoints": self.test_meetings_endpoints(),
+            "reminders_endpoints": self.test_reminders_endpoints(),
+            "tags_endpoints": self.test_tags_endpoints(),
+            "settings_endpoints": self.test_settings_endpoints()
         }
         
         # Summary

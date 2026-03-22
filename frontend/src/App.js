@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuCheckboxItem } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -19,13 +19,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Checkbox } from "@/components/ui/checkbox";
 
 // Lucide icons
 import {
   Building2, Users, Briefcase, TrendingUp, Search, Plus, Mic, MicOff, LogOut,
   LayoutDashboard, Network, Settings, ChevronRight, Calendar, Mail, Phone,
   FileText, Sparkles, Link2, MoreVertical, Edit, Trash2, Eye, X, Send,
-  Rocket, DollarSign, UserCheck, Clock, ArrowUpRight, Globe
+  Rocket, DollarSign, UserCheck, Clock, ArrowUpRight, Globe, Tag, Filter,
+  SortAsc, SortDesc, CheckSquare, Square, Palette, ChevronDown, ArrowRight,
+  Lightbulb, Bell, AlertTriangle, Star, Zap, RefreshCw, Target, CheckCircle2,
+  MessageCircle, Video, StopCircle, Play, Pause, Save, Upload, Loader2
 } from "lucide-react";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
@@ -37,6 +41,73 @@ const api = axios.create({
   withCredentials: true,
 });
 
+// Tag color presets
+const TAG_COLORS = [
+  { name: 'Teal', value: '#14B8A6' },
+  { name: 'Indigo', value: '#6366F1' },
+  { name: 'Amber', value: '#F59E0B' },
+  { name: 'Rose', value: '#F43F5E' },
+  { name: 'Emerald', value: '#10B981' },
+  { name: 'Blue', value: '#3B82F6' },
+  { name: 'Purple', value: '#8B5CF6' },
+  { name: 'Orange', value: '#F97316' },
+];
+
+// Tag categories
+const TAG_CATEGORIES = [
+  { value: 'stage', label: 'Stage' },
+  { value: 'sector', label: 'Sector' },
+  { value: 'location', label: 'Location' },
+  { value: 'status', label: 'Status' },
+  { value: 'priority', label: 'Priority' },
+  { value: 'role', label: 'Role' },
+  { value: 'expertise', label: 'Expertise' },
+  { value: 'relationship', label: 'Relationship' },
+  { value: 'general', label: 'General' },
+];
+
+// Role options for people
+const ROLE_OPTIONS = [
+  'founder', 'co-founder', 'ceo', 'cto', 'cfo', 'director', 'board-member',
+  'investor', 'angel', 'adviser', 'mentor', 'expert', 'consultant',
+  'govt-stakeholder', 'lp', 'gp', 'partner'
+];
+
+// Tier options
+const TIER_OPTIONS = [
+  { value: 1, label: 'Tier 1 - Critical', color: '#F43F5E' },
+  { value: 2, label: 'Tier 2 - High', color: '#F97316' },
+  { value: 3, label: 'Tier 3 - Medium', color: '#F59E0B' },
+  { value: 4, label: 'Tier 4 - Low', color: '#14B8A6' },
+  { value: 5, label: 'Tier 5 - Minimal', color: '#64748B' },
+];
+
+// Status options
+const STATUS_OPTIONS = [
+  { value: 'active', label: 'Active' },
+  { value: 'pipeline', label: 'Pipeline' },
+  { value: 'idea', label: 'Idea' },
+  { value: 'inactive', label: 'Inactive' },
+  { value: 'archived', label: 'Archived' },
+];
+
+// Reminder types
+const REMINDER_TYPES = [
+  { value: 'follow_up', label: 'Follow Up' },
+  { value: 'meeting', label: 'Meeting' },
+  { value: 'deadline', label: 'Deadline' },
+  { value: 'check_in', label: 'Check In' },
+  { value: 'review', label: 'Review' },
+];
+
+// Reminder priorities
+const REMINDER_PRIORITIES = [
+  { value: 'urgent', label: 'Urgent', color: '#F43F5E' },
+  { value: 'high', label: 'High', color: '#F97316' },
+  { value: 'medium', label: 'Medium', color: '#F59E0B' },
+  { value: 'low', label: 'Low', color: '#14B8A6' },
+];
+
 // ============== AUTH CONTEXT ==============
 const AuthContext = React.createContext(null);
 
@@ -45,8 +116,6 @@ const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   const checkAuth = useCallback(async () => {
-    // CRITICAL: If returning from OAuth callback, skip the /me check
-    // AuthCallback will exchange the session_id and establish the session first
     if (window.location.hash?.includes('session_id=')) {
       setLoading(false);
       return;
@@ -69,9 +138,7 @@ const AuthProvider = ({ children }) => {
   const logout = async () => {
     try {
       await api.post('/auth/logout');
-    } catch (e) {
-      // Ignore
-    }
+    } catch (e) {}
     setUser(null);
   };
 
@@ -111,7 +178,6 @@ const AuthCallback = () => {
         toast.success('Welcome to Nexus Fund CRM!');
         navigate('/dashboard', { replace: true, state: { user: response.data } });
       } catch (error) {
-        console.error('Auth error:', error);
         toast.error('Authentication failed');
         navigate('/login');
       }
@@ -151,7 +217,6 @@ const ProtectedRoute = ({ children }) => {
   }
 
   if (!user && !location.state?.user) return null;
-
   return children;
 };
 
@@ -164,7 +229,7 @@ const LandingPage = () => {
     if (user) navigate('/dashboard');
   }, [user, navigate]);
 
-  const handleLogin = (provider) => {
+  const handleLogin = () => {
     // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
     const redirectUrl = window.location.origin + '/dashboard';
     window.location.href = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
@@ -172,16 +237,13 @@ const LandingPage = () => {
 
   return (
     <div className="min-h-screen bg-slate-950 noise-overlay">
-      {/* Hero Section */}
       <div className="relative overflow-hidden">
-        {/* Background glow */}
         <div className="absolute inset-0 overflow-hidden">
           <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-teal-500/10 rounded-full blur-3xl" />
           <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl" />
         </div>
 
         <div className="relative max-w-7xl mx-auto px-6 py-20">
-          {/* Nav */}
           <nav className="flex justify-between items-center mb-20">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-500 to-indigo-500 flex items-center justify-center">
@@ -190,7 +252,7 @@ const LandingPage = () => {
               <span className="text-xl font-bold text-white font-['Outfit']">Nexus Fund</span>
             </div>
             <Button 
-              onClick={() => handleLogin('google')}
+              onClick={handleLogin}
               data-testid="header-login-btn"
               className="bg-teal-500 hover:bg-teal-400 text-slate-950 font-semibold rounded-full px-6"
             >
@@ -198,13 +260,8 @@ const LandingPage = () => {
             </Button>
           </nav>
 
-          {/* Hero Content */}
           <div className="grid lg:grid-cols-2 gap-16 items-center">
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6 }}
-            >
+            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
               <h1 className="text-5xl lg:text-6xl font-bold text-white mb-6 font-['Outfit'] tracking-tight leading-tight">
                 Your Startup Ecosystem,{' '}
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-teal-400 to-indigo-400">
@@ -218,7 +275,7 @@ const LandingPage = () => {
               
               <div className="flex flex-col sm:flex-row gap-4">
                 <Button 
-                  onClick={() => handleLogin('google')}
+                  onClick={handleLogin}
                   data-testid="get-started-btn"
                   className="bg-teal-500 hover:bg-teal-400 text-slate-950 font-semibold rounded-full px-8 py-6 text-lg shadow-[0_0_30px_rgba(20,184,166,0.4)]"
                 >
@@ -227,7 +284,6 @@ const LandingPage = () => {
                 </Button>
               </div>
 
-              {/* Features */}
               <div className="grid grid-cols-2 gap-6 mt-12">
                 {[
                   { icon: Mic, label: 'Voice Updates' },
@@ -277,18 +333,13 @@ const LoginPage = () => {
   }, [user, navigate]);
 
   const handleLogin = () => {
-    // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
     const redirectUrl = window.location.origin + '/dashboard';
     window.location.href = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
   };
 
   return (
     <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md"
-      >
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-md">
         <Card className="bg-slate-900/50 border-slate-800 backdrop-blur-xl">
           <CardHeader className="text-center pb-2">
             <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-teal-500 to-indigo-500 flex items-center justify-center mx-auto mb-4">
@@ -311,10 +362,7 @@ const LoginPage = () => {
               </svg>
               Continue with Google
             </Button>
-            
-            <p className="text-center text-sm text-slate-500">
-              Microsoft SSO coming soon
-            </p>
+            <p className="text-center text-sm text-slate-500">Microsoft SSO coming soon</p>
           </CardContent>
         </Card>
       </motion.div>
@@ -326,99 +374,687 @@ const LoginPage = () => {
 const Sidebar = () => {
   const location = useLocation();
   const { user, logout } = useAuth();
+  const [showTagManager, setShowTagManager] = useState(false);
+  const [showReminders, setShowReminders] = useState(false);
 
   const navItems = [
     { icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard' },
     { icon: Rocket, label: 'Startups', path: '/startups' },
     { icon: DollarSign, label: 'Funds', path: '/funds' },
+    { icon: Lightbulb, label: 'Projects', path: '/projects' },
     { icon: Users, label: 'People', path: '/people' },
     { icon: Network, label: 'Network', path: '/network' },
+    { icon: Zap, label: 'AI Insights', path: '/insights' },
   ];
 
   return (
-    <div className="w-64 h-screen bg-slate-900/50 border-r border-slate-800 flex flex-col fixed left-0 top-0">
-      {/* Logo */}
-      <div className="p-6 border-b border-slate-800">
-        <Link to="/dashboard" className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-500 to-indigo-500 flex items-center justify-center">
-            <Network className="w-6 h-6 text-slate-950" />
-          </div>
-          <span className="text-lg font-bold text-white font-['Outfit']">Nexus Fund</span>
-        </Link>
+    <>
+      <div className="w-64 h-screen bg-slate-900/50 border-r border-slate-800 flex flex-col fixed left-0 top-0">
+        <div className="p-6 border-b border-slate-800">
+          <Link to="/dashboard" className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-500 to-indigo-500 flex items-center justify-center">
+              <Network className="w-6 h-6 text-slate-950" />
+            </div>
+            <span className="text-lg font-bold text-white font-['Outfit']">Nexus Fund</span>
+          </Link>
+        </div>
+
+        <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
+          {navItems.map((item) => {
+            const isActive = location.pathname === item.path || location.pathname.startsWith(item.path + '/');
+            return (
+              <Link
+                key={item.path}
+                to={item.path}
+                data-testid={`nav-${item.label.toLowerCase().replace(' ', '-')}`}
+                className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-all ${
+                  isActive 
+                    ? 'bg-teal-500/10 text-teal-400 border border-teal-500/20' 
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+                }`}
+              >
+                <item.icon className="w-5 h-5" />
+                <span className="font-medium">{item.label}</span>
+              </Link>
+            );
+          })}
+          
+          <Separator className="my-4 bg-slate-800" />
+          
+          <Link
+            to="/meetings"
+            data-testid="nav-meetings"
+            className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-all ${
+              location.pathname.startsWith('/meetings')
+                ? 'bg-teal-500/10 text-teal-400 border border-teal-500/20' 
+                : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+            }`}
+          >
+            <Video className="w-5 h-5" />
+            <span className="font-medium">Meetings</span>
+          </Link>
+          
+          <button
+            onClick={() => setShowReminders(true)}
+            data-testid="reminders-btn"
+            className="flex items-center gap-3 px-4 py-3 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/50 w-full transition-all"
+          >
+            <Bell className="w-5 h-5" />
+            <span className="font-medium">Reminders</span>
+          </button>
+          
+          <button
+            onClick={() => setShowTagManager(true)}
+            data-testid="manage-tags-btn"
+            className="flex items-center gap-3 px-4 py-3 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/50 w-full transition-all"
+          >
+            <Tag className="w-5 h-5" />
+            <span className="font-medium">Manage Tags</span>
+          </button>
+        </nav>
+
+        <div className="p-4 border-t border-slate-800">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="flex items-center gap-3 w-full p-3 rounded-lg hover:bg-slate-800/50 transition-colors">
+                <Avatar className="w-10 h-10 border border-slate-700">
+                  <AvatarImage src={user?.picture} />
+                  <AvatarFallback className="bg-slate-800 text-white">
+                    {user?.name?.charAt(0) || 'U'}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="flex-1 text-left">
+                  <p className="text-sm font-medium text-white truncate">{user?.name || 'User'}</p>
+                  <p className="text-xs text-slate-500 truncate">{user?.email || ''}</p>
+                </div>
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56 bg-slate-900 border-slate-800">
+              <DropdownMenuItem className="text-slate-400">
+                <Settings className="w-4 h-4 mr-2" />
+                Settings
+              </DropdownMenuItem>
+              <DropdownMenuSeparator className="bg-slate-800" />
+              <DropdownMenuItem onClick={logout} data-testid="logout-btn" className="text-red-400">
+                <LogOut className="w-4 h-4 mr-2" />
+                Sign Out
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
+      
+      <TagManagerModal open={showTagManager} onClose={() => setShowTagManager(false)} />
+      <RemindersModal open={showReminders} onClose={() => setShowReminders(false)} />
+    </>
+  );
+};
 
-      {/* Navigation */}
-      <nav className="flex-1 p-4 space-y-1">
-        {navItems.map((item) => {
-          const isActive = location.pathname === item.path || location.pathname.startsWith(item.path + '/');
-          return (
-            <Link
-              key={item.path}
-              to={item.path}
-              data-testid={`nav-${item.label.toLowerCase()}`}
-              className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-all ${
-                isActive 
-                  ? 'bg-teal-500/10 text-teal-400 border border-teal-500/20' 
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
-              }`}
-            >
-              <item.icon className="w-5 h-5" />
-              <span className="font-medium">{item.label}</span>
-            </Link>
-          );
-        })}
-      </nav>
+// ============== TAG MANAGER MODAL ==============
+const TagManagerModal = ({ open, onClose }) => {
+  const [tags, setTags] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
+  const [newTagName, setNewTagName] = useState('');
+  const [newTagColor, setNewTagColor] = useState('#14B8A6');
+  const [newTagCategory, setNewTagCategory] = useState('general');
+  const [editingTag, setEditingTag] = useState(null);
 
-      {/* User */}
-      <div className="p-4 border-t border-slate-800">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button className="flex items-center gap-3 w-full p-3 rounded-lg hover:bg-slate-800/50 transition-colors">
-              <Avatar className="w-10 h-10 border border-slate-700">
-                <AvatarImage src={user?.picture} />
-                <AvatarFallback className="bg-slate-800 text-white">
-                  {user?.name?.charAt(0) || 'U'}
-                </AvatarFallback>
-              </Avatar>
-              <div className="flex-1 text-left">
-                <p className="text-sm font-medium text-white truncate">{user?.name || 'User'}</p>
-                <p className="text-xs text-slate-500 truncate">{user?.email || ''}</p>
+  useEffect(() => {
+    if (open) fetchTags();
+  }, [open]);
+
+  const fetchTags = async () => {
+    try {
+      const response = await api.get('/tags');
+      setTags(response.data);
+    } catch (error) {
+      toast.error('Failed to load tags');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCreateTag = async () => {
+    if (!newTagName.trim()) return;
+    
+    try {
+      await api.post('/tags', {
+        name: newTagName,
+        color: newTagColor,
+        category: newTagCategory
+      });
+      toast.success('Tag created!');
+      setNewTagName('');
+      setShowCreate(false);
+      fetchTags();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Failed to create tag');
+    }
+  };
+
+  const handleUpdateTag = async () => {
+    if (!editingTag) return;
+    
+    try {
+      await api.patch(`/tags/${editingTag.tag_id}`, {
+        name: editingTag.name,
+        color: editingTag.color,
+        category: editingTag.category
+      });
+      toast.success('Tag updated!');
+      setEditingTag(null);
+      fetchTags();
+    } catch (error) {
+      toast.error('Failed to update tag');
+    }
+  };
+
+  const handleDeleteTag = async (tagId) => {
+    if (!window.confirm('Delete this tag? It will be removed from all entities.')) return;
+    
+    try {
+      await api.delete(`/tags/${tagId}`);
+      toast.success('Tag deleted');
+      fetchTags();
+    } catch (error) {
+      toast.error('Failed to delete tag');
+    }
+  };
+
+  const groupedTags = tags.reduce((acc, tag) => {
+    const category = tag.category || 'general';
+    if (!acc[category]) acc[category] = [];
+    acc[category].push(tag);
+    return acc;
+  }, {});
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="bg-slate-900 border-slate-800 max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
+        <DialogHeader>
+          <DialogTitle className="text-white font-['Outfit'] flex items-center gap-2">
+            <Tag className="w-5 h-5 text-teal-400" />
+            Manage Tags
+          </DialogTitle>
+          <DialogDescription className="text-slate-400">
+            Create and organize tags for filtering and categorizing entities
+          </DialogDescription>
+        </DialogHeader>
+
+        <ScrollArea className="flex-1 pr-4">
+          {/* Create new tag */}
+          {showCreate ? (
+            <div className="p-4 rounded-lg bg-slate-800/50 border border-slate-700 mb-4">
+              <div className="space-y-3">
+                <Input
+                  value={newTagName}
+                  onChange={(e) => setNewTagName(e.target.value)}
+                  placeholder="Tag name"
+                  className="bg-slate-950/50 border-slate-700 text-white"
+                  data-testid="new-tag-name"
+                />
+                <div className="flex gap-3">
+                  <Select value={newTagCategory} onValueChange={setNewTagCategory}>
+                    <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white flex-1">
+                      <SelectValue placeholder="Category" />
+                    </SelectTrigger>
+                    <SelectContent className="bg-slate-900 border-slate-700">
+                      {TAG_CATEGORIES.map(cat => (
+                        <SelectItem key={cat.value} value={cat.value} className="text-white">
+                          {cat.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" className="border-slate-700 gap-2">
+                        <div className="w-4 h-4 rounded-full" style={{ backgroundColor: newTagColor }} />
+                        <Palette className="w-4 h-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent className="bg-slate-900 border-slate-700">
+                      <div className="grid grid-cols-4 gap-2 p-2">
+                        {TAG_COLORS.map(color => (
+                          <button
+                            key={color.value}
+                            onClick={() => setNewTagColor(color.value)}
+                            className={`w-8 h-8 rounded-full transition-transform hover:scale-110 ${
+                              newTagColor === color.value ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-900' : ''
+                            }`}
+                            style={{ backgroundColor: color.value }}
+                            title={color.name}
+                          />
+                        ))}
+                      </div>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+                <div className="flex gap-2 justify-end">
+                  <Button variant="ghost" onClick={() => setShowCreate(false)} className="text-slate-400">
+                    Cancel
+                  </Button>
+                  <Button onClick={handleCreateTag} className="bg-teal-500 hover:bg-teal-400 text-slate-950">
+                    Create Tag
+                  </Button>
+                </div>
               </div>
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56 bg-slate-900 border-slate-800">
-            <DropdownMenuItem className="text-slate-400">
-              <Settings className="w-4 h-4 mr-2" />
-              Settings
-            </DropdownMenuItem>
-            <DropdownMenuSeparator className="bg-slate-800" />
-            <DropdownMenuItem 
-              onClick={logout}
-              data-testid="logout-btn"
-              className="text-red-400"
+            </div>
+          ) : (
+            <Button
+              onClick={() => setShowCreate(true)}
+              variant="outline"
+              className="w-full mb-4 border-dashed border-slate-700 text-slate-400 hover:text-white"
+              data-testid="add-new-tag-btn"
             >
-              <LogOut className="w-4 h-4 mr-2" />
-              Sign Out
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-    </div>
+              <Plus className="w-4 h-4 mr-2" />
+              Add New Tag
+            </Button>
+          )}
+
+          {/* Tags by category */}
+          {loading ? (
+            <div className="space-y-4">
+              {[1,2,3].map(i => <Skeleton key={i} className="h-20 bg-slate-800" />)}
+            </div>
+          ) : Object.keys(groupedTags).length > 0 ? (
+            <div className="space-y-6">
+              {TAG_CATEGORIES.filter(cat => groupedTags[cat.value]?.length > 0).map(category => (
+                <div key={category.value}>
+                  <h3 className="text-sm font-medium text-slate-400 mb-2 uppercase tracking-wider">
+                    {category.label}
+                  </h3>
+                  <div className="flex flex-wrap gap-2">
+                    {groupedTags[category.value].map(tag => (
+                      <div
+                        key={tag.tag_id}
+                        className="group flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800/50 border border-slate-700 hover:border-slate-600 transition-all"
+                      >
+                        <div className="w-3 h-3 rounded-full" style={{ backgroundColor: tag.color }} />
+                        <span className="text-sm text-white">{tag.name}</span>
+                        <button
+                          onClick={() => setEditingTag(tag)}
+                          className="opacity-0 group-hover:opacity-100 text-slate-500 hover:text-white transition-opacity"
+                        >
+                          <Edit className="w-3 h-3" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteTag(tag.tag_id)}
+                          className="opacity-0 group-hover:opacity-100 text-slate-500 hover:text-red-400 transition-opacity"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-12 text-slate-500">
+              <Tag className="w-12 h-12 mx-auto mb-4 opacity-50" />
+              <p>No tags yet</p>
+              <p className="text-sm mt-2">Create tags to organize your entities</p>
+            </div>
+          )}
+        </ScrollArea>
+
+        {/* Edit tag dialog */}
+        {editingTag && (
+          <div className="absolute inset-0 bg-slate-950/80 flex items-center justify-center p-4">
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 w-full max-w-md">
+              <h3 className="text-lg font-semibold text-white mb-4">Edit Tag</h3>
+              <div className="space-y-3">
+                <Input
+                  value={editingTag.name}
+                  onChange={(e) => setEditingTag({ ...editingTag, name: e.target.value })}
+                  className="bg-slate-950/50 border-slate-700 text-white"
+                />
+                <div className="flex gap-3">
+                  <Select 
+                    value={editingTag.category} 
+                    onValueChange={(v) => setEditingTag({ ...editingTag, category: v })}
+                  >
+                    <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white flex-1">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-slate-900 border-slate-700">
+                      {TAG_CATEGORIES.map(cat => (
+                        <SelectItem key={cat.value} value={cat.value} className="text-white">
+                          {cat.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" className="border-slate-700 gap-2">
+                        <div className="w-4 h-4 rounded-full" style={{ backgroundColor: editingTag.color }} />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent className="bg-slate-900 border-slate-700">
+                      <div className="grid grid-cols-4 gap-2 p-2">
+                        {TAG_COLORS.map(color => (
+                          <button
+                            key={color.value}
+                            onClick={() => setEditingTag({ ...editingTag, color: color.value })}
+                            className={`w-8 h-8 rounded-full transition-transform hover:scale-110 ${
+                              editingTag.color === color.value ? 'ring-2 ring-white' : ''
+                            }`}
+                            style={{ backgroundColor: color.value }}
+                          />
+                        ))}
+                      </div>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+                <div className="flex gap-2 justify-end pt-2">
+                  <Button variant="ghost" onClick={() => setEditingTag(null)} className="text-slate-400">
+                    Cancel
+                  </Button>
+                  <Button onClick={handleUpdateTag} className="bg-teal-500 hover:bg-teal-400 text-slate-950">
+                    Save Changes
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+// ============== REMINDERS MODAL ==============
+const RemindersModal = ({ open, onClose }) => {
+  const [reminders, setReminders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
+  const [entities, setEntities] = useState([]);
+  const [newReminder, setNewReminder] = useState({
+    entity_id: '',
+    title: '',
+    description: '',
+    due_date: '',
+    reminder_type: 'follow_up',
+    priority: 'medium'
+  });
+
+  useEffect(() => {
+    if (open) {
+      fetchReminders();
+      fetchEntities();
+    }
+  }, [open]);
+
+  const fetchReminders = async () => {
+    try {
+      const response = await api.get('/reminders?is_completed=false');
+      setReminders(response.data);
+    } catch (error) {
+      toast.error('Failed to load reminders');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchEntities = async () => {
+    try {
+      const response = await api.get('/entities');
+      setEntities(response.data);
+    } catch (error) {}
+  };
+
+  const handleCreateReminder = async () => {
+    if (!newReminder.entity_id || !newReminder.title || !newReminder.due_date) {
+      toast.error('Please fill in all required fields');
+      return;
+    }
+    
+    try {
+      await api.post('/reminders', {
+        ...newReminder,
+        due_date: new Date(newReminder.due_date).toISOString()
+      });
+      toast.success('Reminder created!');
+      setNewReminder({
+        entity_id: '',
+        title: '',
+        description: '',
+        due_date: '',
+        reminder_type: 'follow_up',
+        priority: 'medium'
+      });
+      setShowCreate(false);
+      fetchReminders();
+    } catch (error) {
+      toast.error('Failed to create reminder');
+    }
+  };
+
+  const handleCompleteReminder = async (reminderId) => {
+    try {
+      await api.patch(`/reminders/${reminderId}`, { is_completed: true });
+      toast.success('Reminder completed!');
+      fetchReminders();
+    } catch (error) {
+      toast.error('Failed to complete reminder');
+    }
+  };
+
+  const handleDeleteReminder = async (reminderId) => {
+    try {
+      await api.delete(`/reminders/${reminderId}`);
+      toast.success('Reminder deleted');
+      fetchReminders();
+    } catch (error) {
+      toast.error('Failed to delete reminder');
+    }
+  };
+
+  const getPriorityColor = (priority) => {
+    const p = REMINDER_PRIORITIES.find(rp => rp.value === priority);
+    return p?.color || '#64748B';
+  };
+
+  const isOverdue = (dueDate) => {
+    return new Date(dueDate) < new Date();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="bg-slate-900 border-slate-800 max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
+        <DialogHeader>
+          <DialogTitle className="text-white font-['Outfit'] flex items-center gap-2">
+            <Bell className="w-5 h-5 text-teal-400" />
+            Reminders & Follow-ups
+          </DialogTitle>
+        </DialogHeader>
+
+        <ScrollArea className="flex-1 pr-4">
+          {/* Create new reminder */}
+          {showCreate ? (
+            <div className="p-4 rounded-lg bg-slate-800/50 border border-slate-700 mb-4">
+              <div className="space-y-3">
+                <Select value={newReminder.entity_id} onValueChange={(v) => setNewReminder({...newReminder, entity_id: v})}>
+                  <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white">
+                    <SelectValue placeholder="Select entity" />
+                  </SelectTrigger>
+                  <SelectContent className="bg-slate-900 border-slate-700 max-h-60">
+                    {entities.map(e => (
+                      <SelectItem key={e.entity_id} value={e.entity_id} className="text-white">
+                        {e.name} ({e.entity_type})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                
+                <Input
+                  value={newReminder.title}
+                  onChange={(e) => setNewReminder({...newReminder, title: e.target.value})}
+                  placeholder="Reminder title"
+                  className="bg-slate-950/50 border-slate-700 text-white"
+                />
+                
+                <Textarea
+                  value={newReminder.description}
+                  onChange={(e) => setNewReminder({...newReminder, description: e.target.value})}
+                  placeholder="Description (optional)"
+                  className="bg-slate-950/50 border-slate-700 text-white"
+                />
+                
+                <div className="flex gap-3">
+                  <Input
+                    type="datetime-local"
+                    value={newReminder.due_date}
+                    onChange={(e) => setNewReminder({...newReminder, due_date: e.target.value})}
+                    className="bg-slate-950/50 border-slate-700 text-white flex-1"
+                  />
+                  
+                  <Select value={newReminder.reminder_type} onValueChange={(v) => setNewReminder({...newReminder, reminder_type: v})}>
+                    <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white w-32">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-slate-900 border-slate-700">
+                      {REMINDER_TYPES.map(t => (
+                        <SelectItem key={t.value} value={t.value} className="text-white">{t.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  
+                  <Select value={newReminder.priority} onValueChange={(v) => setNewReminder({...newReminder, priority: v})}>
+                    <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white w-28">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-slate-900 border-slate-700">
+                      {REMINDER_PRIORITIES.map(p => (
+                        <SelectItem key={p.value} value={p.value} className="text-white">{p.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                <div className="flex gap-2 justify-end">
+                  <Button variant="ghost" onClick={() => setShowCreate(false)} className="text-slate-400">Cancel</Button>
+                  <Button onClick={handleCreateReminder} className="bg-teal-500 hover:bg-teal-400 text-slate-950">Create</Button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <Button
+              onClick={() => setShowCreate(true)}
+              variant="outline"
+              className="w-full mb-4 border-dashed border-slate-700 text-slate-400 hover:text-white"
+              data-testid="add-reminder-btn"
+            >
+              <Plus className="w-4 h-4 mr-2" />
+              Add New Reminder
+            </Button>
+          )}
+
+          {/* Reminders list */}
+          {loading ? (
+            <div className="space-y-4">
+              {[1,2,3].map(i => <Skeleton key={i} className="h-20 bg-slate-800" />)}
+            </div>
+          ) : reminders.length > 0 ? (
+            <div className="space-y-3">
+              {reminders.map(reminder => {
+                const entity = entities.find(e => e.entity_id === reminder.entity_id);
+                const overdue = isOverdue(reminder.due_date);
+                return (
+                  <div
+                    key={reminder.reminder_id}
+                    className={`p-4 rounded-lg border transition-all ${
+                      overdue ? 'bg-rose-500/10 border-rose-500/30' : 'bg-slate-800/30 border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="font-medium text-white">{reminder.title}</span>
+                          <Badge 
+                            style={{ backgroundColor: `${getPriorityColor(reminder.priority)}20`, color: getPriorityColor(reminder.priority) }}
+                          >
+                            {reminder.priority}
+                          </Badge>
+                          {overdue && (
+                            <Badge className="bg-rose-500/20 text-rose-400">
+                              <AlertTriangle className="w-3 h-3 mr-1" />
+                              Overdue
+                            </Badge>
+                          )}
+                        </div>
+                        {entity && (
+                          <p className="text-sm text-slate-400">{entity.name}</p>
+                        )}
+                        {reminder.description && (
+                          <p className="text-sm text-slate-500 mt-1">{reminder.description}</p>
+                        )}
+                        <div className="flex items-center gap-4 mt-2 text-xs text-slate-500">
+                          <span className="flex items-center gap-1">
+                            <Calendar className="w-3 h-3" />
+                            {new Date(reminder.due_date).toLocaleString()}
+                          </span>
+                          <span className="capitalize">{reminder.reminder_type.replace('_', ' ')}</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => handleCompleteReminder(reminder.reminder_id)}
+                          className="p-2 rounded-lg hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-400 transition-colors"
+                          title="Mark complete"
+                        >
+                          <CheckCircle2 className="w-5 h-5" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteReminder(reminder.reminder_id)}
+                          className="p-2 rounded-lg hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition-colors"
+                          title="Delete"
+                        >
+                          <Trash2 className="w-5 h-5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="text-center py-12 text-slate-500">
+              <Bell className="w-12 h-12 mx-auto mb-4 opacity-50" />
+              <p>No active reminders</p>
+              <p className="text-sm mt-2">Create reminders to stay on top of follow-ups</p>
+            </div>
+          )}
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
   );
 };
 
 // ============== LAYOUT ==============
 const Layout = ({ children }) => {
   const [showVoiceModal, setShowVoiceModal] = useState(false);
+  const [showChatbot, setShowChatbot] = useState(false);
 
   return (
     <div className="min-h-screen bg-slate-950">
       <Sidebar />
-      <main className="ml-64 min-h-screen">
-        {children}
-      </main>
+      <main className="ml-64 min-h-screen">{children}</main>
       
-      {/* Voice Orb */}
+      {/* Chatbot button */}
+      <button
+        onClick={() => setShowChatbot(true)}
+        data-testid="chatbot-btn"
+        className="fixed bottom-8 right-28 w-14 h-14 bg-indigo-500 hover:bg-indigo-400 rounded-full flex items-center justify-center shadow-lg cursor-pointer hover:scale-110 transition-transform z-50"
+      >
+        <MessageCircle className="w-6 h-6 text-white" />
+      </button>
+      
+      {/* Voice orb */}
       <button
         onClick={() => setShowVoiceModal(true)}
         data-testid="voice-orb"
@@ -428,7 +1064,189 @@ const Layout = ({ children }) => {
       </button>
 
       <VoiceUpdateModal open={showVoiceModal} onClose={() => setShowVoiceModal(false)} />
+      <ChatbotModal open={showChatbot} onClose={() => setShowChatbot(false)} />
     </div>
+  );
+};
+
+// ============== CHATBOT MODAL ==============
+const ChatbotModal = ({ open, onClose }) => {
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const messagesEndRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const chunksRef = useRef([]);
+
+  useEffect(() => {
+    if (open && messages.length === 0) {
+      setMessages([{
+        role: 'assistant',
+        content: "Hi! I'm your CRM assistant. Ask me about people, startups, projects, or connections in your portfolio. You can also ask me to find matches or suggest introductions!"
+      }]);
+    }
+  }, [open, messages.length]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  const sendMessage = async (text) => {
+    if (!text.trim()) return;
+    
+    const userMessage = { role: 'user', content: text };
+    setMessages(prev => [...prev, userMessage]);
+    setInput('');
+    setLoading(true);
+
+    try {
+      const response = await api.post('/chat', { message: text });
+      const assistantMessage = {
+        role: 'assistant',
+        content: response.data.response,
+        entities: response.data.entities_mentioned,
+        actions: response.data.suggested_actions
+      };
+      setMessages(prev => [...prev, assistantMessage]);
+    } catch (error) {
+      setMessages(prev => [...prev, {
+        role: 'assistant',
+        content: "Sorry, I couldn't process that. Please try again."
+      }]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const startVoiceRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = mediaRecorder;
+      chunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (e) => chunksRef.current.push(e.data);
+      mediaRecorder.onstop = async () => {
+        const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+        stream.getTracks().forEach(track => track.stop());
+        
+        // Transcribe and send
+        try {
+          const formData = new FormData();
+          formData.append('file', blob, 'recording.webm');
+          const response = await api.post('/transcribe', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+          });
+          if (response.data.transcription) {
+            sendMessage(response.data.transcription);
+          }
+        } catch (error) {
+          toast.error('Could not transcribe voice');
+        }
+      };
+
+      mediaRecorder.start();
+      setIsRecording(true);
+    } catch (error) {
+      toast.error('Could not access microphone');
+    }
+  };
+
+  const stopVoiceRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="bg-slate-900 border-slate-800 max-w-lg h-[600px] flex flex-col p-0">
+        <DialogHeader className="p-4 border-b border-slate-800">
+          <DialogTitle className="text-white font-['Outfit'] flex items-center gap-2">
+            <MessageCircle className="w-5 h-5 text-indigo-400" />
+            CRM Assistant
+          </DialogTitle>
+        </DialogHeader>
+
+        <ScrollArea className="flex-1 p-4">
+          <div className="space-y-4">
+            {messages.map((msg, i) => (
+              <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                <div className={`max-w-[80%] p-3 rounded-xl ${
+                  msg.role === 'user' 
+                    ? 'bg-teal-500 text-slate-950' 
+                    : 'bg-slate-800 text-white'
+                }`}>
+                  <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                  
+                  {msg.entities?.length > 0 && (
+                    <div className="mt-2 pt-2 border-t border-slate-700">
+                      <p className="text-xs text-slate-400 mb-1">Mentioned entities:</p>
+                      <div className="flex flex-wrap gap-1">
+                        {msg.entities.map((e, j) => (
+                          <Badge key={j} variant="secondary" className="text-xs bg-slate-700">
+                            {e.name}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  
+                  {msg.actions?.length > 0 && (
+                    <div className="mt-2 pt-2 border-t border-slate-700">
+                      <p className="text-xs text-slate-400 mb-1">Suggested actions:</p>
+                      {msg.actions.map((action, j) => (
+                        <p key={j} className="text-xs text-teal-400">• {action}</p>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+            {loading && (
+              <div className="flex justify-start">
+                <div className="bg-slate-800 p-3 rounded-xl">
+                  <Loader2 className="w-5 h-5 text-teal-400 animate-spin" />
+                </div>
+              </div>
+            )}
+            <div ref={messagesEndRef} />
+          </div>
+        </ScrollArea>
+
+        <div className="p-4 border-t border-slate-800">
+          <div className="flex gap-2">
+            <button
+              onClick={isRecording ? stopVoiceRecording : startVoiceRecording}
+              className={`p-3 rounded-xl transition-colors ${
+                isRecording 
+                  ? 'bg-red-500 text-white animate-pulse' 
+                  : 'bg-slate-800 text-slate-400 hover:text-white'
+              }`}
+            >
+              {isRecording ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+            </button>
+            <Input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && !loading && sendMessage(input)}
+              placeholder="Ask about your portfolio..."
+              className="flex-1 bg-slate-800 border-slate-700 text-white"
+              disabled={loading}
+            />
+            <Button 
+              onClick={() => sendMessage(input)}
+              disabled={loading || !input.trim()}
+              className="bg-teal-500 hover:bg-teal-400 text-slate-950"
+            >
+              <Send className="w-5 h-5" />
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 };
 
@@ -444,18 +1262,14 @@ const VoiceUpdateModal = ({ open, onClose }) => {
   const chunksRef = useRef([]);
 
   useEffect(() => {
-    if (open) {
-      fetchEntities();
-    }
+    if (open) fetchEntities();
   }, [open]);
 
   const fetchEntities = async () => {
     try {
       const response = await api.get('/entities');
       setEntities(response.data);
-    } catch (error) {
-      console.error('Failed to fetch entities:', error);
-    }
+    } catch (error) {}
   };
 
   const startRecording = async () => {
@@ -465,10 +1279,7 @@ const VoiceUpdateModal = ({ open, onClose }) => {
       mediaRecorderRef.current = mediaRecorder;
       chunksRef.current = [];
 
-      mediaRecorder.ondataavailable = (e) => {
-        chunksRef.current.push(e.data);
-      };
-
+      mediaRecorder.ondataavailable = (e) => chunksRef.current.push(e.data);
       mediaRecorder.onstop = async () => {
         const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
         await transcribeAudio(blob);
@@ -479,7 +1290,6 @@ const VoiceUpdateModal = ({ open, onClose }) => {
       setIsRecording(true);
     } catch (error) {
       toast.error('Could not access microphone');
-      console.error('Recording error:', error);
     }
   };
 
@@ -495,16 +1305,13 @@ const VoiceUpdateModal = ({ open, onClose }) => {
     try {
       const formData = new FormData();
       formData.append('file', blob, 'recording.webm');
-      
       const response = await api.post('/transcribe', formData, {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
-      
       setTranscription(response.data.transcription);
       toast.success('Transcription complete!');
     } catch (error) {
       toast.error('Transcription failed');
-      console.error('Transcription error:', error);
     } finally {
       setLoading(false);
     }
@@ -523,7 +1330,6 @@ const VoiceUpdateModal = ({ open, onClose }) => {
         update_type: updateType,
         content: transcription
       });
-      
       toast.success('Update saved with AI summary!');
       setTranscription('');
       setSelectedEntity('');
@@ -552,7 +1358,7 @@ const VoiceUpdateModal = ({ open, onClose }) => {
               <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white">
                 <SelectValue placeholder="Select entity" />
               </SelectTrigger>
-              <SelectContent className="bg-slate-900 border-slate-700">
+              <SelectContent className="bg-slate-900 border-slate-700 max-h-60">
                 {entities.map((entity) => (
                   <SelectItem key={entity.entity_id} value={entity.entity_id} className="text-white">
                     {entity.name} ({entity.entity_type})
@@ -579,7 +1385,6 @@ const VoiceUpdateModal = ({ open, onClose }) => {
             </Select>
           </div>
 
-          {/* Recording button */}
           <div className="flex justify-center py-4">
             <button
               onClick={isRecording ? stopRecording : startRecording}
@@ -591,11 +1396,7 @@ const VoiceUpdateModal = ({ open, onClose }) => {
                   : 'bg-gradient-to-tr from-teal-500 to-indigo-500 hover:scale-105'
               }`}
             >
-              {isRecording ? (
-                <MicOff className="w-8 h-8 text-white" />
-              ) : (
-                <Mic className="w-8 h-8 text-slate-950" />
-              )}
+              {isRecording ? <MicOff className="w-8 h-8 text-white" /> : <Mic className="w-8 h-8 text-slate-950" />}
             </button>
           </div>
           <p className="text-center text-sm text-slate-500">
@@ -621,9 +1422,7 @@ const VoiceUpdateModal = ({ open, onClose }) => {
         </div>
 
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose} className="text-slate-400">
-            Cancel
-          </Button>
+          <Button variant="ghost" onClick={onClose} className="text-slate-400">Cancel</Button>
           <Button 
             onClick={handleSubmit}
             disabled={loading || !transcription.trim() || !selectedEntity}
@@ -658,11 +1457,8 @@ const Dashboard = () => {
       ]);
       setStats(statsRes.data);
       setSuggestions(suggestionsRes.data);
-    } catch (error) {
-      console.error('Failed to fetch dashboard data:', error);
-    } finally {
-      setLoading(false);
-    }
+    } catch (error) {}
+    setLoading(false);
   };
 
   if (loading) {
@@ -684,7 +1480,6 @@ const Dashboard = () => {
 
   return (
     <div className="p-8" data-testid="dashboard-page">
-      {/* Header */}
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-white font-['Outfit'] mb-2">
           Welcome back, {user?.name?.split(' ')[0] || 'there'}
@@ -692,15 +1487,9 @@ const Dashboard = () => {
         <p className="text-slate-400">Here's what's happening in your portfolio</p>
       </div>
 
-      {/* Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
         {statCards.map((stat, i) => (
-          <motion.div
-            key={stat.label}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: i * 0.1 }}
-          >
+          <motion.div key={stat.label} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.1 }}>
             <Card className="bg-slate-900/50 border-slate-800 hover:border-teal-500/30 transition-all">
               <CardContent className="p-6">
                 <div className="flex items-center justify-between mb-4">
@@ -717,7 +1506,6 @@ const Dashboard = () => {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Recent Activity */}
         <Card className="lg:col-span-2 bg-slate-900/50 border-slate-800">
           <CardHeader>
             <CardTitle className="text-white font-['Outfit'] flex items-center gap-2">
@@ -739,12 +1527,8 @@ const Dashboard = () => {
                           {update.summary || update.content?.substring(0, 100)}...
                         </p>
                         <div className="flex items-center gap-2">
-                          <Badge variant="secondary" className="text-xs bg-slate-700">
-                            {update.update_type}
-                          </Badge>
-                          <span className="text-xs text-slate-500">
-                            {new Date(update.created_at).toLocaleDateString()}
-                          </span>
+                          <Badge variant="secondary" className="text-xs bg-slate-700">{update.update_type}</Badge>
+                          <span className="text-xs text-slate-500">{new Date(update.created_at).toLocaleDateString()}</span>
                         </div>
                       </div>
                     </div>
@@ -754,14 +1538,12 @@ const Dashboard = () => {
                 <div className="text-center py-12 text-slate-500">
                   <FileText className="w-12 h-12 mx-auto mb-4 opacity-50" />
                   <p>No recent activity</p>
-                  <p className="text-sm mt-2">Start by adding some entities and updates</p>
                 </div>
               )}
             </ScrollArea>
           </CardContent>
         </Card>
 
-        {/* Network Suggestions */}
         <Card className="bg-slate-900/50 border-slate-800">
           <CardHeader>
             <CardTitle className="text-white font-['Outfit'] flex items-center gap-2">
@@ -777,16 +1559,13 @@ const Dashboard = () => {
                     <div key={i} className="p-4 rounded-lg bg-slate-800/30 border border-slate-700/50">
                       <div className="flex items-center gap-2 mb-2">
                         <span className="text-sm font-medium text-white">{suggestion.from_entity?.name}</span>
-                        <ChevronRight className="w-4 h-4 text-slate-500" />
+                        <ArrowRight className="w-4 h-4 text-slate-500" />
                         <span className="text-sm font-medium text-white">{suggestion.to_entity?.name}</span>
                       </div>
                       <p className="text-xs text-slate-400 mb-2">{suggestion.reason}</p>
                       <div className="flex items-center gap-2">
                         <div className="flex-1 bg-slate-700/50 rounded-full h-1">
-                          <div 
-                            className="h-full bg-teal-500 rounded-full"
-                            style={{ width: `${suggestion.confidence * 100}%` }}
-                          />
+                          <div className="h-full bg-teal-500 rounded-full" style={{ width: `${suggestion.confidence * 100}%` }} />
                         </div>
                         <span className="text-xs text-slate-500">{Math.round(suggestion.confidence * 100)}%</span>
                       </div>
@@ -797,7 +1576,6 @@ const Dashboard = () => {
                 <div className="text-center py-12 text-slate-500">
                   <Network className="w-12 h-12 mx-auto mb-4 opacity-50" />
                   <p>No suggestions yet</p>
-                  <p className="text-sm mt-2">Add more entities to get AI-powered connection suggestions</p>
                 </div>
               )}
             </ScrollArea>
@@ -811,21 +1589,35 @@ const Dashboard = () => {
 // ============== ENTITY LIST PAGE ==============
 const EntityListPage = ({ entityType, title, icon: Icon }) => {
   const [entities, setEntities] = useState([]);
+  const [allTags, setAllTags] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [selectedTags, setSelectedTags] = useState([]);
+  const [sortBy, setSortBy] = useState('created_at');
+  const [sortOrder, setSortOrder] = useState('desc');
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showBulkTagModal, setShowBulkTagModal] = useState(false);
+  const [selectedEntities, setSelectedEntities] = useState([]);
+  const [selectionMode, setSelectionMode] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
     fetchEntities();
-  }, [entityType]);
+    fetchTags();
+  }, [entityType, sortBy, sortOrder, selectedTags]);
 
   const fetchEntities = async () => {
     try {
       const typeFilter = entityType === 'people' 
         ? 'investor,expert,director,adviser,stakeholder,individual'
         : entityType;
-      const response = await api.get(`/entities?entity_type=${typeFilter}`);
+      
+      let url = `/entities?entity_type=${typeFilter}&sort_by=${sortBy}&sort_order=${sortOrder}`;
+      if (selectedTags.length > 0) {
+        url += `&tags=${selectedTags.join(',')}`;
+      }
+      
+      const response = await api.get(url);
       setEntities(response.data);
     } catch (error) {
       toast.error('Failed to load entities');
@@ -834,10 +1626,41 @@ const EntityListPage = ({ entityType, title, icon: Icon }) => {
     }
   };
 
+  const fetchTags = async () => {
+    try {
+      const response = await api.get('/tags');
+      setAllTags(response.data);
+    } catch (error) {}
+  };
+
   const filteredEntities = entities.filter(e => 
     e.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
     e.description?.toLowerCase().includes(searchTerm.toLowerCase())
   );
+
+  const toggleEntitySelection = (entityId) => {
+    setSelectedEntities(prev => 
+      prev.includes(entityId) 
+        ? prev.filter(id => id !== entityId)
+        : [...prev, entityId]
+    );
+  };
+
+  const selectAll = () => {
+    if (selectedEntities.length === filteredEntities.length) {
+      setSelectedEntities([]);
+    } else {
+      setSelectedEntities(filteredEntities.map(e => e.entity_id));
+    }
+  };
+
+  const toggleTag = (tagName) => {
+    setSelectedTags(prev => 
+      prev.includes(tagName)
+        ? prev.filter(t => t !== tagName)
+        : [...prev, tagName]
+    );
+  };
 
   const entityTypeOptions = entityType === 'people' 
     ? ['investor', 'expert', 'director', 'adviser', 'stakeholder', 'individual']
@@ -846,35 +1669,182 @@ const EntityListPage = ({ entityType, title, icon: Icon }) => {
   return (
     <div className="p-8" data-testid={`${entityType}-page`}>
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-3xl font-bold text-white font-['Outfit'] flex items-center gap-3">
             <Icon className="w-8 h-8 text-teal-400" />
             {title}
           </h1>
-          <p className="text-slate-400 mt-1">{entities.length} total</p>
+          <p className="text-slate-400 mt-1">{filteredEntities.length} total</p>
         </div>
-        <Button 
-          onClick={() => setShowCreateModal(true)}
-          data-testid="create-entity-btn"
-          className="bg-teal-500 hover:bg-teal-400 text-slate-950 rounded-full"
-        >
-          <Plus className="w-4 h-4 mr-2" />
-          Add New
-        </Button>
+        <div className="flex items-center gap-3">
+          {selectionMode && selectedEntities.length > 0 && (
+            <Button 
+              onClick={() => setShowBulkTagModal(true)}
+              variant="outline"
+              className="border-slate-700 text-slate-300"
+              data-testid="bulk-tag-btn"
+            >
+              <Tag className="w-4 h-4 mr-2" />
+              Tag {selectedEntities.length} selected
+            </Button>
+          )}
+          <Button
+            onClick={() => {
+              setSelectionMode(!selectionMode);
+              setSelectedEntities([]);
+            }}
+            variant={selectionMode ? "default" : "outline"}
+            className={selectionMode ? "bg-indigo-500 hover:bg-indigo-400" : "border-slate-700 text-slate-300"}
+            data-testid="select-mode-btn"
+          >
+            {selectionMode ? <CheckSquare className="w-4 h-4 mr-2" /> : <Square className="w-4 h-4 mr-2" />}
+            {selectionMode ? 'Done' : 'Select'}
+          </Button>
+          <Button 
+            onClick={() => setShowCreateModal(true)}
+            data-testid="create-entity-btn"
+            className="bg-teal-500 hover:bg-teal-400 text-slate-950 rounded-full"
+          >
+            <Plus className="w-4 h-4 mr-2" />
+            Add New
+          </Button>
+        </div>
       </div>
 
-      {/* Search */}
-      <div className="relative mb-6">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
-        <Input
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          placeholder="Search..."
-          data-testid="entity-search"
-          className="pl-12 bg-slate-900/50 border-slate-700 text-white placeholder:text-slate-500"
-        />
+      {/* Filters Bar */}
+      <div className="flex flex-wrap items-center gap-4 mb-6">
+        {/* Search */}
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
+          <Input
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search..."
+            data-testid="entity-search"
+            className="pl-12 bg-slate-900/50 border-slate-700 text-white placeholder:text-slate-500"
+          />
+        </div>
+
+        {/* Tag Filter */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" className="border-slate-700 text-slate-300" data-testid="filter-tags-btn">
+              <Filter className="w-4 h-4 mr-2" />
+              Filter by Tags
+              {selectedTags.length > 0 && (
+                <Badge className="ml-2 bg-teal-500/20 text-teal-400">{selectedTags.length}</Badge>
+              )}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="bg-slate-900 border-slate-700 w-64 max-h-80 overflow-auto">
+            {allTags.length > 0 ? (
+              allTags.map(tag => (
+                <DropdownMenuCheckboxItem
+                  key={tag.tag_id}
+                  checked={selectedTags.includes(tag.name)}
+                  onCheckedChange={() => toggleTag(tag.name)}
+                  className="text-white"
+                >
+                  <div className="flex items-center gap-2">
+                    <div className="w-3 h-3 rounded-full" style={{ backgroundColor: tag.color }} />
+                    {tag.name}
+                  </div>
+                </DropdownMenuCheckboxItem>
+              ))
+            ) : (
+              <div className="p-4 text-center text-slate-500 text-sm">No tags created yet</div>
+            )}
+            {selectedTags.length > 0 && (
+              <>
+                <DropdownMenuSeparator className="bg-slate-700" />
+                <DropdownMenuItem 
+                  onClick={() => setSelectedTags([])}
+                  className="text-slate-400 justify-center"
+                >
+                  Clear filters
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        {/* Sort */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" className="border-slate-700 text-slate-300" data-testid="sort-btn">
+              {sortOrder === 'desc' ? <SortDesc className="w-4 h-4 mr-2" /> : <SortAsc className="w-4 h-4 mr-2" />}
+              Sort
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="bg-slate-900 border-slate-700">
+            <DropdownMenuItem 
+              onClick={() => { setSortBy('created_at'); setSortOrder('desc'); }}
+              className={`text-white ${sortBy === 'created_at' && sortOrder === 'desc' ? 'bg-slate-800' : ''}`}
+            >
+              Newest first
+            </DropdownMenuItem>
+            <DropdownMenuItem 
+              onClick={() => { setSortBy('created_at'); setSortOrder('asc'); }}
+              className={`text-white ${sortBy === 'created_at' && sortOrder === 'asc' ? 'bg-slate-800' : ''}`}
+            >
+              Oldest first
+            </DropdownMenuItem>
+            <DropdownMenuItem 
+              onClick={() => { setSortBy('name'); setSortOrder('asc'); }}
+              className={`text-white ${sortBy === 'name' && sortOrder === 'asc' ? 'bg-slate-800' : ''}`}
+            >
+              Name A-Z
+            </DropdownMenuItem>
+            <DropdownMenuItem 
+              onClick={() => { setSortBy('name'); setSortOrder('desc'); }}
+              className={`text-white ${sortBy === 'name' && sortOrder === 'desc' ? 'bg-slate-800' : ''}`}
+            >
+              Name Z-A
+            </DropdownMenuItem>
+            <DropdownMenuItem 
+              onClick={() => { setSortBy('updated_at'); setSortOrder('desc'); }}
+              className={`text-white ${sortBy === 'updated_at' ? 'bg-slate-800' : ''}`}
+            >
+              Recently updated
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
+
+      {/* Selected Tags Pills */}
+      {selectedTags.length > 0 && (
+        <div className="flex flex-wrap gap-2 mb-4">
+          {selectedTags.map(tagName => {
+            const tag = allTags.find(t => t.name === tagName);
+            return (
+              <Badge 
+                key={tagName} 
+                className="cursor-pointer hover:opacity-80"
+                style={{ backgroundColor: `${tag?.color || '#14B8A6'}20`, color: tag?.color || '#14B8A6' }}
+                onClick={() => toggleTag(tagName)}
+              >
+                {tagName}
+                <X className="w-3 h-3 ml-1" />
+              </Badge>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Selection mode header */}
+      {selectionMode && (
+        <div className="flex items-center gap-4 mb-4 p-3 rounded-lg bg-slate-800/50 border border-slate-700">
+          <Checkbox
+            checked={selectedEntities.length === filteredEntities.length && filteredEntities.length > 0}
+            onCheckedChange={selectAll}
+            className="border-slate-600"
+          />
+          <span className="text-sm text-slate-400">
+            {selectedEntities.length} of {filteredEntities.length} selected
+          </span>
+        </div>
+      )}
 
       {/* Entity Grid */}
       {loading ? (
@@ -888,22 +1858,62 @@ const EntityListPage = ({ entityType, title, icon: Icon }) => {
               key={entity.entity_id}
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.05 }}
+              transition={{ delay: i * 0.03 }}
             >
               <Card 
-                className="bg-slate-900/50 border-slate-800 hover:border-teal-500/30 transition-all cursor-pointer group"
-                onClick={() => navigate(`/${entityType}/${entity.entity_id}`)}
+                className={`bg-slate-900/50 border-slate-800 hover:border-teal-500/30 transition-all cursor-pointer group relative ${
+                  selectedEntities.includes(entity.entity_id) ? 'ring-2 ring-teal-500' : ''
+                }`}
+                onClick={() => selectionMode ? toggleEntitySelection(entity.entity_id) : navigate(`/${entityType}/${entity.entity_id}`)}
                 data-testid={`entity-card-${entity.entity_id}`}
               >
+                {selectionMode && (
+                  <div className="absolute top-4 left-4 z-10">
+                    <Checkbox
+                      checked={selectedEntities.includes(entity.entity_id)}
+                      className="border-slate-600 bg-slate-900"
+                    />
+                  </div>
+                )}
                 <CardContent className="p-6">
                   <div className="flex items-start justify-between mb-4">
                     <div className="w-12 h-12 rounded-xl bg-slate-800/50 flex items-center justify-center">
                       <Icon className="w-6 h-6 text-teal-400" />
                     </div>
-                    <Badge variant="secondary" className="bg-slate-700 text-slate-300">
-                      {entity.entity_type}
-                    </Badge>
+                    <div className="flex flex-col items-end gap-1">
+                      <Badge variant="secondary" className="bg-slate-700 text-slate-300">
+                        {entity.entity_type}
+                      </Badge>
+                      {entity.roles?.length > 0 && (
+                        <div className="flex gap-1">
+                          {entity.roles.slice(0, 2).map((role, i) => (
+                            <Badge key={i} variant="outline" className="text-xs border-indigo-500/50 text-indigo-400">
+                              {role}
+                            </Badge>
+                          ))}
+                          {entity.roles.length > 2 && (
+                            <Badge variant="outline" className="text-xs border-slate-600 text-slate-500">
+                              +{entity.roles.length - 2}
+                            </Badge>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
+                  {/* Tier indicator */}
+                  {entity.tier && entity.tier <= 2 && (
+                    <div className="absolute top-4 right-4">
+                      <div 
+                        className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold"
+                        style={{ 
+                          backgroundColor: `${TIER_OPTIONS.find(t => t.value === entity.tier)?.color}20`,
+                          color: TIER_OPTIONS.find(t => t.value === entity.tier)?.color
+                        }}
+                      >
+                        {entity.tier}
+                      </div>
+                    </div>
+                  )}
                   <h3 className="text-lg font-semibold text-white mb-2 group-hover:text-teal-400 transition-colors">
                     {entity.name}
                   </h3>
@@ -911,11 +1921,32 @@ const EntityListPage = ({ entityType, title, icon: Icon }) => {
                     {entity.description || 'No description'}
                   </p>
                   <div className="flex items-center gap-2 flex-wrap">
-                    {entity.tags?.slice(0, 3).map((tag, i) => (
-                      <Badge key={i} variant="outline" className="text-xs border-slate-600 text-slate-400">
-                        {tag}
+                    {entity.status && entity.status !== 'active' && (
+                      <Badge variant="secondary" className="text-xs bg-slate-700/50 text-slate-300 capitalize">
+                        {entity.status}
                       </Badge>
-                    ))}
+                    )}
+                    {entity.tags?.slice(0, 3).map((tagName, i) => {
+                      const tag = allTags.find(t => t.name === tagName);
+                      return (
+                        <Badge 
+                          key={i} 
+                          variant="outline" 
+                          className="text-xs"
+                          style={{ 
+                            borderColor: `${tag?.color || '#64748b'}50`,
+                            color: tag?.color || '#94a3b8'
+                          }}
+                        >
+                          {tagName}
+                        </Badge>
+                      );
+                    })}
+                    {entity.tags?.length > 3 && (
+                      <Badge variant="outline" className="text-xs border-slate-600 text-slate-500">
+                        +{entity.tags.length - 3}
+                      </Badge>
+                    )}
                   </div>
                 </CardContent>
               </Card>
@@ -934,19 +1965,45 @@ const EntityListPage = ({ entityType, title, icon: Icon }) => {
         open={showCreateModal} 
         onClose={() => setShowCreateModal(false)}
         entityTypes={entityTypeOptions}
+        allTags={allTags}
+        isPeople={entityType === 'people'}
+        isProject={entityType === 'project'}
         onCreated={fetchEntities}
+      />
+
+      <BulkTagModal
+        open={showBulkTagModal}
+        onClose={() => setShowBulkTagModal(false)}
+        selectedEntityIds={selectedEntities}
+        allTags={allTags}
+        onComplete={() => {
+          setShowBulkTagModal(false);
+          setSelectedEntities([]);
+          setSelectionMode(false);
+          fetchEntities();
+        }}
       />
     </div>
   );
 };
 
 // ============== CREATE ENTITY MODAL ==============
-const CreateEntityModal = ({ open, onClose, entityTypes, onCreated }) => {
+const CreateEntityModal = ({ open, onClose, entityTypes, allTags, isPeople, isProject, onCreated }) => {
   const [name, setName] = useState('');
   const [entityType, setEntityType] = useState(entityTypes[0]);
   const [description, setDescription] = useState('');
-  const [tags, setTags] = useState('');
+  const [selectedTags, setSelectedTags] = useState([]);
+  const [selectedRoles, setSelectedRoles] = useState([]);
+  const [tier, setTier] = useState(3);
+  const [status, setStatus] = useState('active');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setEntityType(entityTypes[0]);
+      setStatus(isProject ? 'idea' : 'active');
+    }
+  }, [open, entityTypes, isProject]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -958,12 +2015,18 @@ const CreateEntityModal = ({ open, onClose, entityTypes, onCreated }) => {
         name,
         entity_type: entityType,
         description,
-        tags: tags.split(',').map(t => t.trim()).filter(Boolean)
+        tags: selectedTags,
+        roles: isPeople ? selectedRoles : [],
+        tier,
+        status
       });
       toast.success('Entity created!');
       setName('');
       setDescription('');
-      setTags('');
+      setSelectedTags([]);
+      setSelectedRoles([]);
+      setTier(3);
+      setStatus('active');
       onClose();
       onCreated();
     } catch (error) {
@@ -973,11 +2036,25 @@ const CreateEntityModal = ({ open, onClose, entityTypes, onCreated }) => {
     }
   };
 
+  const toggleTag = (tagName) => {
+    setSelectedTags(prev => 
+      prev.includes(tagName) ? prev.filter(t => t !== tagName) : [...prev, tagName]
+    );
+  };
+
+  const toggleRole = (role) => {
+    setSelectedRoles(prev => 
+      prev.includes(role) ? prev.filter(r => r !== role) : [...prev, role]
+    );
+  };
+
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="bg-slate-900 border-slate-800">
+      <DialogContent className="bg-slate-900 border-slate-800 max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-white font-['Outfit']">Create New Entity</DialogTitle>
+          <DialogTitle className="text-white font-['Outfit']">
+            {isProject ? 'Create New Project / Idea' : 'Create New Entity'}
+          </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
@@ -1000,9 +2077,7 @@ const CreateEntityModal = ({ open, onClose, entityTypes, onCreated }) => {
                 </SelectTrigger>
                 <SelectContent className="bg-slate-900 border-slate-700">
                   {entityTypes.map(type => (
-                    <SelectItem key={type} value={type} className="text-white capitalize">
-                      {type}
-                    </SelectItem>
+                    <SelectItem key={type} value={type} className="text-white capitalize">{type}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -1019,20 +2094,98 @@ const CreateEntityModal = ({ open, onClose, entityTypes, onCreated }) => {
             />
           </div>
 
+          {/* Roles for people */}
+          {isPeople && (
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Roles (select multiple)</label>
+              <div className="flex flex-wrap gap-2 p-3 rounded-lg bg-slate-950/50 border border-slate-700">
+                {ROLE_OPTIONS.map(role => (
+                  <Badge
+                    key={role}
+                    variant={selectedRoles.includes(role) ? "default" : "outline"}
+                    className={`cursor-pointer transition-all ${
+                      selectedRoles.includes(role) 
+                        ? 'bg-indigo-500 hover:bg-indigo-400 text-white' 
+                        : 'border-slate-600 text-slate-400 hover:border-slate-500'
+                    }`}
+                    onClick={() => toggleRole(role)}
+                  >
+                    {role}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Tier and Status */}
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400 flex items-center gap-2">
+                <Star className="w-4 h-4" />
+                Priority Tier
+              </label>
+              <Select value={tier.toString()} onValueChange={(v) => setTier(parseInt(v))}>
+                <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="bg-slate-900 border-slate-700">
+                  {TIER_OPTIONS.map(t => (
+                    <SelectItem key={t.value} value={t.value.toString()} className="text-white">
+                      <div className="flex items-center gap-2">
+                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: t.color }} />
+                        {t.label}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400 flex items-center gap-2">
+                <Target className="w-4 h-4" />
+                Status
+              </label>
+              <Select value={status} onValueChange={setStatus}>
+                <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="bg-slate-900 border-slate-700">
+                  {STATUS_OPTIONS.map(s => (
+                    <SelectItem key={s.value} value={s.value} className="text-white capitalize">
+                      {s.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {/* Tags */}
           <div className="space-y-2">
-            <label className="text-sm text-slate-400">Tags (comma separated)</label>
-            <Input
-              value={tags}
-              onChange={(e) => setTags(e.target.value)}
-              placeholder="e.g. fintech, seed-stage, auckland"
-              className="bg-slate-950/50 border-slate-700 text-white"
-            />
+            <label className="text-sm text-slate-400">Tags</label>
+            <div className="flex flex-wrap gap-2 p-3 rounded-lg bg-slate-950/50 border border-slate-700 max-h-32 overflow-y-auto">
+              {allTags.length > 0 ? allTags.map(tag => (
+                <Badge
+                  key={tag.tag_id}
+                  variant={selectedTags.includes(tag.name) ? "default" : "outline"}
+                  className="cursor-pointer transition-all"
+                  style={selectedTags.includes(tag.name) 
+                    ? { backgroundColor: tag.color, color: '#020617' }
+                    : { borderColor: `${tag.color}50`, color: tag.color }
+                  }
+                  onClick={() => toggleTag(tag.name)}
+                >
+                  {tag.name}
+                </Badge>
+              )) : (
+                <span className="text-sm text-slate-500">No tags yet. Create some from the sidebar.</span>
+              )}
+            </div>
           </div>
 
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose} className="text-slate-400">
-              Cancel
-            </Button>
+            <Button type="button" variant="ghost" onClick={onClose} className="text-slate-400">Cancel</Button>
             <Button 
               type="submit"
               disabled={loading || !name.trim()}
@@ -1048,14 +2201,126 @@ const CreateEntityModal = ({ open, onClose, entityTypes, onCreated }) => {
   );
 };
 
+// ============== BULK TAG MODAL ==============
+const BulkTagModal = ({ open, onClose, selectedEntityIds, allTags, onComplete }) => {
+  const [tagsToAdd, setTagsToAdd] = useState([]);
+  const [tagsToRemove, setTagsToRemove] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async () => {
+    if (tagsToAdd.length === 0 && tagsToRemove.length === 0) {
+      toast.error('Please select tags to add or remove');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await api.post('/entities/bulk-tag', {
+        entity_ids: selectedEntityIds,
+        tags_to_add: tagsToAdd,
+        tags_to_remove: tagsToRemove
+      });
+      toast.success(`Updated ${selectedEntityIds.length} entities`);
+      setTagsToAdd([]);
+      setTagsToRemove([]);
+      onComplete();
+    } catch (error) {
+      toast.error('Failed to update tags');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="bg-slate-900 border-slate-800 max-w-md">
+        <DialogHeader>
+          <DialogTitle className="text-white font-['Outfit']">
+            Bulk Tag {selectedEntityIds.length} Entities
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4 py-4">
+          {/* Tags to add */}
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400 flex items-center gap-2">
+              <Plus className="w-4 h-4 text-emerald-400" />
+              Add Tags
+            </label>
+            <div className="flex flex-wrap gap-2 p-3 rounded-lg bg-slate-950/50 border border-slate-700 max-h-32 overflow-y-auto">
+              {allTags.map(tag => (
+                <Badge
+                  key={tag.tag_id}
+                  variant={tagsToAdd.includes(tag.name) ? "default" : "outline"}
+                  className="cursor-pointer transition-all"
+                  style={tagsToAdd.includes(tag.name) 
+                    ? { backgroundColor: tag.color, color: '#020617' }
+                    : { borderColor: `${tag.color}50`, color: tag.color }
+                  }
+                  onClick={() => setTagsToAdd(prev => 
+                    prev.includes(tag.name) ? prev.filter(t => t !== tag.name) : [...prev, tag.name]
+                  )}
+                >
+                  {tag.name}
+                </Badge>
+              ))}
+            </div>
+          </div>
+
+          {/* Tags to remove */}
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400 flex items-center gap-2">
+              <Trash2 className="w-4 h-4 text-rose-400" />
+              Remove Tags
+            </label>
+            <div className="flex flex-wrap gap-2 p-3 rounded-lg bg-slate-950/50 border border-slate-700 max-h-32 overflow-y-auto">
+              {allTags.map(tag => (
+                <Badge
+                  key={tag.tag_id}
+                  variant={tagsToRemove.includes(tag.name) ? "default" : "outline"}
+                  className="cursor-pointer transition-all"
+                  style={tagsToRemove.includes(tag.name) 
+                    ? { backgroundColor: '#F43F5E', color: 'white' }
+                    : { borderColor: `${tag.color}50`, color: tag.color }
+                  }
+                  onClick={() => setTagsToRemove(prev => 
+                    prev.includes(tag.name) ? prev.filter(t => t !== tag.name) : [...prev, tag.name]
+                  )}
+                >
+                  {tag.name}
+                </Badge>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose} className="text-slate-400">Cancel</Button>
+          <Button 
+            onClick={handleSubmit}
+            disabled={loading || (tagsToAdd.length === 0 && tagsToRemove.length === 0)}
+            className="bg-teal-500 hover:bg-teal-400 text-slate-950"
+          >
+            {loading ? 'Updating...' : 'Apply Changes'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
 // ============== ENTITY DETAIL PAGE ==============
+import { useParams } from "react-router-dom";
+
 const EntityDetailPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const [entity, setEntity] = useState(null);
   const [updates, setUpdates] = useState([]);
   const [connections, setConnections] = useState([]);
+  const [allEntities, setAllEntities] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [showConnectionModal, setShowConnectionModal] = useState(false);
 
   useEffect(() => {
     fetchEntityData();
@@ -1063,14 +2328,16 @@ const EntityDetailPage = () => {
 
   const fetchEntityData = async () => {
     try {
-      const [entityRes, updatesRes, connectionsRes] = await Promise.all([
+      const [entityRes, updatesRes, connectionsRes, entitiesRes] = await Promise.all([
         api.get(`/entities/${id}`),
         api.get(`/updates?entity_id=${id}`),
-        api.get(`/connections?entity_id=${id}`)
+        api.get(`/connections?entity_id=${id}`),
+        api.get('/entities')
       ]);
       setEntity(entityRes.data);
       setUpdates(updatesRes.data);
       setConnections(connectionsRes.data);
+      setAllEntities(entitiesRes.data);
     } catch (error) {
       toast.error('Failed to load entity');
       navigate(-1);
@@ -1089,6 +2356,11 @@ const EntityDetailPage = () => {
     } catch (error) {
       toast.error('Failed to delete entity');
     }
+  };
+
+  const getConnectedEntity = (conn) => {
+    const connectedId = conn.from_entity_id === id ? conn.to_entity_id : conn.from_entity_id;
+    return allEntities.find(e => e.entity_id === connectedId);
   };
 
   if (loading) {
@@ -1111,38 +2383,51 @@ const EntityDetailPage = () => {
             <Badge variant="secondary" className="bg-slate-700 text-slate-300 capitalize">
               {entity.entity_type}
             </Badge>
+            {entity.roles?.map((role, i) => (
+              <Badge key={i} variant="outline" className="border-indigo-500/50 text-indigo-400 capitalize">
+                {role}
+              </Badge>
+            ))}
           </div>
           <h1 className="text-3xl font-bold text-white font-['Outfit']">{entity.name}</h1>
           <p className="text-slate-400 mt-2 max-w-2xl">{entity.description}</p>
         </div>
         
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="text-slate-400">
-              <MoreVertical className="w-5 h-5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="bg-slate-900 border-slate-800">
-            <DropdownMenuItem className="text-slate-300">
-              <Edit className="w-4 h-4 mr-2" />
-              Edit
-            </DropdownMenuItem>
-            <DropdownMenuSeparator className="bg-slate-800" />
-            <DropdownMenuItem onClick={handleDelete} className="text-red-400">
-              <Trash2 className="w-4 h-4 mr-2" />
-              Delete
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <div className="flex items-center gap-2">
+          <Button 
+            onClick={() => setShowConnectionModal(true)}
+            variant="outline" 
+            className="border-slate-700 text-slate-300"
+          >
+            <Link2 className="w-4 h-4 mr-2" />
+            Add Connection
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" className="text-slate-400">
+                <MoreVertical className="w-5 h-5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="bg-slate-900 border-slate-800">
+              <DropdownMenuItem className="text-slate-300">
+                <Edit className="w-4 h-4 mr-2" />
+                Edit
+              </DropdownMenuItem>
+              <DropdownMenuSeparator className="bg-slate-800" />
+              <DropdownMenuItem onClick={handleDelete} className="text-red-400">
+                <Trash2 className="w-4 h-4 mr-2" />
+                Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
 
       {/* Tags */}
       {entity.tags?.length > 0 && (
         <div className="flex items-center gap-2 mb-8">
           {entity.tags.map((tag, i) => (
-            <Badge key={i} variant="outline" className="border-slate-600 text-slate-400">
-              {tag}
-            </Badge>
+            <Badge key={i} variant="outline" className="border-slate-600 text-slate-400">{tag}</Badge>
           ))}
         </div>
       )}
@@ -1162,7 +2447,7 @@ const EntityDetailPage = () => {
             <CardContent className="p-6">
               {updates.length > 0 ? (
                 <div className="space-y-4">
-                  {updates.map((update, i) => (
+                  {updates.map((update) => (
                     <div key={update.update_id} className="p-4 rounded-lg bg-slate-800/30 border border-slate-700/50">
                       <div className="flex items-center gap-2 mb-2">
                         <Badge variant="secondary" className="bg-slate-700 capitalize">
@@ -1189,7 +2474,6 @@ const EntityDetailPage = () => {
                 <div className="text-center py-12 text-slate-500">
                   <FileText className="w-12 h-12 mx-auto mb-4 opacity-50" />
                   <p>No updates yet</p>
-                  <p className="text-sm mt-2">Use the voice orb to add an update</p>
                 </div>
               )}
             </CardContent>
@@ -1201,18 +2485,30 @@ const EntityDetailPage = () => {
             <CardContent className="p-6">
               {connections.length > 0 ? (
                 <div className="space-y-4">
-                  {connections.map((conn, i) => (
-                    <div key={conn.connection_id} className="flex items-center gap-4 p-4 rounded-lg bg-slate-800/30">
-                      <Link2 className="w-5 h-5 text-teal-400" />
-                      <div className="flex-1">
-                        <p className="text-sm text-white">{conn.relationship_type}</p>
-                        {conn.notes && <p className="text-xs text-slate-500">{conn.notes}</p>}
+                  {connections.map((conn) => {
+                    const connectedEntity = getConnectedEntity(conn);
+                    return (
+                      <div 
+                        key={conn.connection_id} 
+                        className="flex items-center gap-4 p-4 rounded-lg bg-slate-800/30 cursor-pointer hover:bg-slate-800/50"
+                        onClick={() => connectedEntity && navigate(`/people/${connectedEntity.entity_id}`)}
+                      >
+                        <div className="w-10 h-10 rounded-xl bg-slate-700/50 flex items-center justify-center">
+                          <span className="text-lg font-semibold text-white">
+                            {connectedEntity?.name?.charAt(0) || '?'}
+                          </span>
+                        </div>
+                        <div className="flex-1">
+                          <p className="text-sm font-medium text-white">{connectedEntity?.name || 'Unknown'}</p>
+                          <p className="text-xs text-slate-500 capitalize">{conn.relationship_type.replace('_', ' ')}</p>
+                          {conn.notes && <p className="text-xs text-slate-500 mt-1">{conn.notes}</p>}
+                        </div>
+                        <Badge variant="outline" className="border-slate-600 text-slate-400">
+                          Strength: {conn.strength}/5
+                        </Badge>
                       </div>
-                      <Badge variant="outline" className="border-slate-600">
-                        Strength: {conn.strength}/5
-                      </Badge>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="text-center py-12 text-slate-500">
@@ -1224,12 +2520,137 @@ const EntityDetailPage = () => {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <AddConnectionModal
+        open={showConnectionModal}
+        onClose={() => setShowConnectionModal(false)}
+        currentEntityId={id}
+        allEntities={allEntities}
+        onCreated={fetchEntityData}
+      />
     </div>
   );
 };
 
-// Need to import useParams
-import { useParams } from "react-router-dom";
+// ============== ADD CONNECTION MODAL ==============
+const AddConnectionModal = ({ open, onClose, currentEntityId, allEntities, onCreated }) => {
+  const [targetEntityId, setTargetEntityId] = useState('');
+  const [relationshipType, setRelationshipType] = useState('knows');
+  const [strength, setStrength] = useState(3);
+  const [notes, setNotes] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const relationshipTypes = [
+    'knows', 'investor_in', 'advisor_to', 'founder_of', 'director_of', 
+    'works_at', 'mentor_to', 'partner_of', 'board_member_of', 'employed_by'
+  ];
+
+  const handleSubmit = async () => {
+    if (!targetEntityId) {
+      toast.error('Please select an entity to connect');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await api.post('/connections', {
+        from_entity_id: currentEntityId,
+        to_entity_id: targetEntityId,
+        relationship_type: relationshipType,
+        strength,
+        notes
+      });
+      toast.success('Connection created!');
+      setTargetEntityId('');
+      setNotes('');
+      onClose();
+      onCreated();
+    } catch (error) {
+      toast.error('Failed to create connection');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const availableEntities = allEntities.filter(e => e.entity_id !== currentEntityId);
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="bg-slate-900 border-slate-800 max-w-md">
+        <DialogHeader>
+          <DialogTitle className="text-white font-['Outfit']">Add Connection</DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4 py-4">
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Connect to</label>
+            <Select value={targetEntityId} onValueChange={setTargetEntityId}>
+              <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white">
+                <SelectValue placeholder="Select entity" />
+              </SelectTrigger>
+              <SelectContent className="bg-slate-900 border-slate-700 max-h-60">
+                {availableEntities.map(entity => (
+                  <SelectItem key={entity.entity_id} value={entity.entity_id} className="text-white">
+                    {entity.name} ({entity.entity_type})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Relationship Type</label>
+            <Select value={relationshipType} onValueChange={setRelationshipType}>
+              <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="bg-slate-900 border-slate-700">
+                {relationshipTypes.map(type => (
+                  <SelectItem key={type} value={type} className="text-white capitalize">
+                    {type.replace('_', ' ')}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Connection Strength: {strength}/5</label>
+            <input
+              type="range"
+              min="1"
+              max="5"
+              value={strength}
+              onChange={(e) => setStrength(parseInt(e.target.value))}
+              className="w-full accent-teal-500"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Notes (optional)</label>
+            <Textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Add context about this connection..."
+              className="bg-slate-950/50 border-slate-700 text-white"
+            />
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose} className="text-slate-400">Cancel</Button>
+          <Button 
+            onClick={handleSubmit}
+            disabled={loading || !targetEntityId}
+            className="bg-teal-500 hover:bg-teal-400 text-slate-950"
+          >
+            {loading ? 'Creating...' : 'Create Connection'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
 
 // ============== NETWORK PAGE ==============
 const NetworkPage = () => {
@@ -1237,6 +2658,7 @@ const NetworkPage = () => {
   const [connections, setConnections] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedEntity, setSelectedEntity] = useState(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
     fetchNetworkData();
@@ -1257,15 +2679,10 @@ const NetworkPage = () => {
     }
   };
 
-  // Simple network visualization
-  const getEntityConnections = (entityId) => {
-    return connections.filter(c => 
+  const getConnectedEntities = (entityId) => {
+    const entityConnections = connections.filter(c => 
       c.from_entity_id === entityId || c.to_entity_id === entityId
     );
-  };
-
-  const getConnectedEntities = (entityId) => {
-    const entityConnections = getEntityConnections(entityId);
     const connectedIds = new Set();
     entityConnections.forEach(c => {
       connectedIds.add(c.from_entity_id);
@@ -1286,7 +2703,6 @@ const NetworkPage = () => {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Entity List */}
         <Card className="bg-slate-900/50 border-slate-800">
           <CardHeader>
             <CardTitle className="text-white text-lg">Entities</CardTitle>
@@ -1313,7 +2729,6 @@ const NetworkPage = () => {
           </CardContent>
         </Card>
 
-        {/* Connection View */}
         <Card className="lg:col-span-2 bg-slate-900/50 border-slate-800">
           <CardHeader>
             <CardTitle className="text-white text-lg">
@@ -1323,7 +2738,6 @@ const NetworkPage = () => {
           <CardContent>
             {selectedEntity ? (
               <div className="space-y-4">
-                {/* Central node */}
                 <div className="flex justify-center mb-8">
                   <div className="w-24 h-24 rounded-2xl bg-gradient-to-br from-teal-500 to-indigo-500 flex items-center justify-center">
                     <span className="text-2xl font-bold text-slate-950">
@@ -1332,7 +2746,6 @@ const NetworkPage = () => {
                   </div>
                 </div>
 
-                {/* Connected entities */}
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                   {getConnectedEntities(selectedEntity.entity_id).map(entity => (
                     <Card 
@@ -1342,9 +2755,7 @@ const NetworkPage = () => {
                     >
                       <CardContent className="p-4 text-center">
                         <div className="w-12 h-12 rounded-xl bg-slate-700 flex items-center justify-center mx-auto mb-2">
-                          <span className="text-lg font-semibold text-white">
-                            {entity.name.charAt(0)}
-                          </span>
+                          <span className="text-lg font-semibold text-white">{entity.name.charAt(0)}</span>
                         </div>
                         <p className="text-sm font-medium text-white truncate">{entity.name}</p>
                         <p className="text-xs text-slate-500 capitalize">{entity.entity_type}</p>
@@ -1357,6 +2768,13 @@ const NetworkPage = () => {
                   <div className="text-center py-12 text-slate-500">
                     <Link2 className="w-12 h-12 mx-auto mb-4 opacity-50" />
                     <p>No connections found</p>
+                    <Button 
+                      onClick={() => navigate(`/people/${selectedEntity.entity_id}`)}
+                      variant="outline"
+                      className="mt-4 border-slate-700 text-slate-300"
+                    >
+                      Add Connection
+                    </Button>
                   </div>
                 )}
               </div>
@@ -1373,11 +2791,857 @@ const NetworkPage = () => {
   );
 };
 
+// ============== AI INSIGHTS PAGE ==============
+const AIInsightsPage = () => {
+  const [matchSuggestions, setMatchSuggestions] = useState([]);
+  const [scanResults, setScanResults] = useState(null);
+  const [loadingMatches, setLoadingMatches] = useState(true);
+  const [loadingScan, setLoadingScan] = useState(false);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    fetchMatchSuggestions();
+  }, []);
+
+  const fetchMatchSuggestions = async () => {
+    try {
+      const response = await api.get('/ai/match-suggestions');
+      setMatchSuggestions(response.data);
+    } catch (error) {
+      toast.error('Failed to load match suggestions');
+    } finally {
+      setLoadingMatches(false);
+    }
+  };
+
+  const runScan = async () => {
+    setLoadingScan(true);
+    try {
+      const response = await api.post('/ai/scan-changes');
+      setScanResults(response.data);
+      toast.success('Scan complete!');
+    } catch (error) {
+      toast.error('Scan failed');
+    } finally {
+      setLoadingScan(false);
+    }
+  };
+
+  return (
+    <div className="p-8" data-testid="insights-page">
+      <div className="mb-8">
+        <h1 className="text-3xl font-bold text-white font-['Outfit'] flex items-center gap-3">
+          <Zap className="w-8 h-8 text-teal-400" />
+          AI Insights
+        </h1>
+        <p className="text-slate-400 mt-1">AI-powered matching and portfolio analysis</p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Match Suggestions */}
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-white font-['Outfit'] flex items-center gap-2">
+              <Target className="w-5 h-5 text-indigo-400" />
+              Smart Matches
+            </CardTitle>
+            <CardDescription className="text-slate-400">
+              AI-suggested connections between people and opportunities
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ScrollArea className="h-[400px]">
+              {loadingMatches ? (
+                <div className="space-y-4">
+                  {[1,2,3].map(i => <Skeleton key={i} className="h-32 bg-slate-800" />)}
+                </div>
+              ) : matchSuggestions.length > 0 ? (
+                <div className="space-y-4">
+                  {matchSuggestions.map((match, i) => (
+                    <div key={i} className="p-4 rounded-lg bg-slate-800/30 border border-slate-700">
+                      <div className="flex items-center gap-2 mb-3">
+                        <Badge className="bg-indigo-500/20 text-indigo-400 capitalize">
+                          {match.match_type.replace('_', ' ')}
+                        </Badge>
+                        <Badge variant="outline" className="border-slate-600 text-slate-400">
+                          {Math.round(match.confidence * 100)}% match
+                        </Badge>
+                      </div>
+                      
+                      <div className="flex items-center gap-3 mb-3">
+                        <div className="flex-1 p-2 rounded-lg bg-slate-800/50 text-center">
+                          <p className="font-medium text-white text-sm">{match.entity_a?.name}</p>
+                          <p className="text-xs text-slate-500 capitalize">{match.entity_a?.entity_type}</p>
+                        </div>
+                        <ArrowRight className="w-5 h-5 text-teal-400" />
+                        <div className="flex-1 p-2 rounded-lg bg-slate-800/50 text-center">
+                          <p className="font-medium text-white text-sm">{match.entity_b?.name}</p>
+                          <p className="text-xs text-slate-500 capitalize">{match.entity_b?.entity_type}</p>
+                        </div>
+                      </div>
+                      
+                      <p className="text-sm text-slate-400 mb-3">{match.reason}</p>
+                      
+                      {match.action_items?.length > 0 && (
+                        <div className="space-y-1">
+                          <p className="text-xs font-medium text-slate-500 uppercase">Action Items</p>
+                          {match.action_items.map((item, j) => (
+                            <div key={j} className="flex items-start gap-2 text-sm text-slate-400">
+                              <CheckCircle2 className="w-4 h-4 text-teal-400 mt-0.5 flex-shrink-0" />
+                              {item}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-12 text-slate-500">
+                  <Target className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                  <p>No match suggestions yet</p>
+                  <p className="text-sm mt-2">Add more people and projects to get AI-powered matches</p>
+                </div>
+              )}
+            </ScrollArea>
+            <Button 
+              onClick={fetchMatchSuggestions}
+              variant="outline"
+              className="w-full mt-4 border-slate-700 text-slate-300"
+            >
+              <RefreshCw className="w-4 h-4 mr-2" />
+              Refresh Suggestions
+            </Button>
+          </CardContent>
+        </Card>
+
+        {/* Portfolio Scan */}
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-white font-['Outfit'] flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-amber-400" />
+              Portfolio Scanner
+            </CardTitle>
+            <CardDescription className="text-slate-400">
+              AI analysis of recent changes and recommended actions
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {!scanResults ? (
+              <div className="text-center py-12">
+                <Sparkles className="w-16 h-16 mx-auto mb-4 text-slate-700" />
+                <p className="text-slate-400 mb-4">Scan your portfolio for insights</p>
+                <Button 
+                  onClick={runScan}
+                  disabled={loadingScan}
+                  className="bg-teal-500 hover:bg-teal-400 text-slate-950"
+                >
+                  {loadingScan ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                      Scanning...
+                    </>
+                  ) : (
+                    <>
+                      <Zap className="w-4 h-4 mr-2" />
+                      Run AI Scan
+                    </>
+                  )}
+                </Button>
+              </div>
+            ) : (
+              <ScrollArea className="h-[400px]">
+                <div className="space-y-6">
+                  {/* Summary */}
+                  <div className="p-4 rounded-lg bg-teal-500/10 border border-teal-500/20">
+                    <h4 className="text-sm font-medium text-teal-300 mb-2">Executive Summary</h4>
+                    <p className="text-sm text-slate-300">{scanResults.summary}</p>
+                  </div>
+
+                  {/* Key Changes */}
+                  {scanResults.key_changes?.length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-medium text-slate-400 mb-2 uppercase tracking-wider">Key Changes</h4>
+                      <div className="space-y-2">
+                        {scanResults.key_changes.map((change, i) => (
+                          <div key={i} className="flex items-start gap-2 text-sm text-slate-300">
+                            <ChevronRight className="w-4 h-4 text-teal-400 mt-0.5 flex-shrink-0" />
+                            {change}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Action Items */}
+                  {scanResults.action_items?.length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-medium text-slate-400 mb-2 uppercase tracking-wider">Recommended Actions</h4>
+                      <div className="space-y-2">
+                        {scanResults.action_items.map((action, i) => (
+                          <div key={i} className="flex items-start gap-2 p-3 rounded-lg bg-slate-800/30 border border-slate-700">
+                            <Badge 
+                              className={`flex-shrink-0 ${
+                                action.priority === 'high' ? 'bg-rose-500/20 text-rose-400' :
+                                action.priority === 'medium' ? 'bg-amber-500/20 text-amber-400' :
+                                'bg-slate-500/20 text-slate-400'
+                              }`}
+                            >
+                              {action.priority}
+                            </Badge>
+                            <div>
+                              <p className="text-sm text-slate-300">{action.item}</p>
+                              {action.entity && (
+                                <p className="text-xs text-slate-500 mt-1">Related: {action.entity}</p>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Alerts */}
+                  {scanResults.alerts?.length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-medium text-rose-400 mb-2 uppercase tracking-wider flex items-center gap-2">
+                        <AlertTriangle className="w-4 h-4" />
+                        Alerts
+                      </h4>
+                      <div className="space-y-2">
+                        {scanResults.alerts.map((alert, i) => (
+                          <div key={i} className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-sm text-rose-300">
+                            {alert}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </ScrollArea>
+            )}
+            {scanResults && (
+              <Button 
+                onClick={runScan}
+                disabled={loadingScan}
+                variant="outline"
+                className="w-full mt-4 border-slate-700 text-slate-300"
+              >
+                <RefreshCw className={`w-4 h-4 mr-2 ${loadingScan ? 'animate-spin' : ''}`} />
+                Run New Scan
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+};
+
+// ============== MEETINGS PAGE ==============
+const MeetingsPage = () => {
+  const [meetings, setMeetings] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
+  const [selectedMeeting, setSelectedMeeting] = useState(null);
+  const [entities, setEntities] = useState([]);
+  const [settings, setSettings] = useState(null);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    fetchMeetings();
+    fetchEntities();
+    fetchSettings();
+  }, []);
+
+  const fetchMeetings = async () => {
+    try {
+      const response = await api.get('/meetings');
+      setMeetings(response.data);
+    } catch (error) {
+      toast.error('Failed to load meetings');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchEntities = async () => {
+    try {
+      const response = await api.get('/entities');
+      setEntities(response.data);
+    } catch (error) {}
+  };
+
+  const fetchSettings = async () => {
+    try {
+      const response = await api.get('/settings');
+      setSettings(response.data);
+    } catch (error) {}
+  };
+
+  const getStatusColor = (status) => {
+    switch (status) {
+      case 'draft': return 'bg-slate-500/20 text-slate-400';
+      case 'reviewing': return 'bg-amber-500/20 text-amber-400';
+      case 'approved': return 'bg-emerald-500/20 text-emerald-400';
+      case 'archived': return 'bg-slate-600/20 text-slate-500';
+      default: return 'bg-slate-500/20 text-slate-400';
+    }
+  };
+
+  return (
+    <div className="p-8" data-testid="meetings-page">
+      <div className="flex items-center justify-between mb-8">
+        <div>
+          <h1 className="text-3xl font-bold text-white font-['Outfit'] flex items-center gap-3">
+            <Video className="w-8 h-8 text-teal-400" />
+            Meetings & Recordings
+          </h1>
+          <p className="text-slate-400 mt-1">Record, transcribe, and summarize meetings</p>
+        </div>
+        <div className="flex gap-3">
+          {settings && (
+            <Badge variant="outline" className="border-slate-600 text-slate-400">
+              Auto-delete: {settings.auto_delete_enabled ? `${settings.auto_delete_days} days` : 'Off'}
+            </Badge>
+          )}
+          <Button 
+            onClick={() => setShowCreate(true)}
+            className="bg-teal-500 hover:bg-teal-400 text-slate-950 rounded-full"
+          >
+            <Plus className="w-4 h-4 mr-2" />
+            New Recording
+          </Button>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {[1,2,3].map(i => <Skeleton key={i} className="h-48 bg-slate-800" />)}
+        </div>
+      ) : meetings.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {meetings.map((meeting, i) => (
+            <motion.div
+              key={meeting.meeting_id}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.05 }}
+            >
+              <Card 
+                className="bg-slate-900/50 border-slate-800 hover:border-teal-500/30 transition-all cursor-pointer"
+                onClick={() => setSelectedMeeting(meeting)}
+              >
+                <CardContent className="p-6">
+                  <div className="flex items-start justify-between mb-4">
+                    <div className="w-12 h-12 rounded-xl bg-slate-800/50 flex items-center justify-center">
+                      <Video className="w-6 h-6 text-teal-400" />
+                    </div>
+                    <Badge className={getStatusColor(meeting.status)}>
+                      {meeting.status}
+                    </Badge>
+                  </div>
+                  <h3 className="text-lg font-semibold text-white mb-2">{meeting.title}</h3>
+                  <p className="text-sm text-slate-400 line-clamp-2 mb-4">
+                    {meeting.description || 'No description'}
+                  </p>
+                  <div className="flex items-center gap-2 text-xs text-slate-500">
+                    <Clock className="w-3 h-3" />
+                    {new Date(meeting.created_at).toLocaleDateString()}
+                    {meeting.transcription && (
+                      <Badge variant="outline" className="text-xs border-slate-600 ml-2">
+                        Has transcription
+                      </Badge>
+                    )}
+                    {meeting.ai_summary && (
+                      <Badge variant="outline" className="text-xs border-teal-500/50 text-teal-400">
+                        Summarized
+                      </Badge>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            </motion.div>
+          ))}
+        </div>
+      ) : (
+        <div className="text-center py-20 text-slate-500">
+          <Video className="w-16 h-16 mx-auto mb-4 opacity-30" />
+          <p className="text-lg">No meetings yet</p>
+          <p className="text-sm mt-2">Record a meeting or voice memo to get started</p>
+        </div>
+      )}
+
+      <CreateMeetingModal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        entities={entities}
+        onCreated={fetchMeetings}
+      />
+
+      {selectedMeeting && (
+        <MeetingDetailModal
+          meeting={selectedMeeting}
+          entities={entities}
+          onClose={() => setSelectedMeeting(null)}
+          onUpdated={() => {
+            fetchMeetings();
+            setSelectedMeeting(null);
+          }}
+        />
+      )}
+    </div>
+  );
+};
+
+// ============== CREATE MEETING MODAL ==============
+const CreateMeetingModal = ({ open, onClose, entities, onCreated }) => {
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [meetingType, setMeetingType] = useState('meeting');
+  const [selectedEntities, setSelectedEntities] = useState([]);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingTime, setRecordingTime] = useState(0);
+  const [audioBlob, setAudioBlob] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const mediaRecorderRef = useRef(null);
+  const chunksRef = useRef([]);
+  const timerRef = useRef(null);
+
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = mediaRecorder;
+      chunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (e) => chunksRef.current.push(e.data);
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+        setAudioBlob(blob);
+        stream.getTracks().forEach(track => track.stop());
+        clearInterval(timerRef.current);
+      };
+
+      mediaRecorder.start();
+      setIsRecording(true);
+      setRecordingTime(0);
+      timerRef.current = setInterval(() => {
+        setRecordingTime(t => t + 1);
+      }, 1000);
+    } catch (error) {
+      toast.error('Could not access microphone');
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+    }
+  };
+
+  const formatTime = (seconds) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  const handleSubmit = async () => {
+    if (!title.trim()) {
+      toast.error('Please enter a title');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      // Create meeting
+      const meetingRes = await api.post('/meetings', {
+        title,
+        description,
+        meeting_type: meetingType,
+        entity_ids: selectedEntities
+      });
+
+      const meetingId = meetingRes.data.meeting_id;
+
+      // If we have audio, transcribe it
+      if (audioBlob) {
+        const formData = new FormData();
+        formData.append('file', audioBlob, 'recording.webm');
+        
+        toast.info('Transcribing audio...');
+        await api.post(`/meetings/${meetingId}/transcribe`, formData, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+
+        toast.info('Generating AI summary...');
+        await api.post(`/meetings/${meetingId}/summarize`);
+      }
+
+      toast.success('Meeting created!');
+      setTitle('');
+      setDescription('');
+      setSelectedEntities([]);
+      setAudioBlob(null);
+      setRecordingTime(0);
+      onClose();
+      onCreated();
+    } catch (error) {
+      toast.error('Failed to create meeting');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="bg-slate-900 border-slate-800 max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="text-white font-['Outfit']">New Recording</DialogTitle>
+          <DialogDescription className="text-slate-400">
+            Record a meeting or voice memo for transcription
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 py-4">
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Title</label>
+            <Input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Meeting title"
+              className="bg-slate-950/50 border-slate-700 text-white"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Type</label>
+            <Select value={meetingType} onValueChange={setMeetingType}>
+              <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="bg-slate-900 border-slate-700">
+                <SelectItem value="meeting" className="text-white">Meeting</SelectItem>
+                <SelectItem value="voice_memo" className="text-white">Voice Memo</SelectItem>
+                <SelectItem value="call" className="text-white">Phone Call</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Description (optional)</label>
+            <Textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="What is this recording about?"
+              className="bg-slate-950/50 border-slate-700 text-white"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Related Entities (optional)</label>
+            <div className="flex flex-wrap gap-2 p-3 rounded-lg bg-slate-950/50 border border-slate-700 max-h-24 overflow-y-auto">
+              {entities.slice(0, 20).map(e => (
+                <Badge
+                  key={e.entity_id}
+                  variant={selectedEntities.includes(e.entity_id) ? "default" : "outline"}
+                  className={`cursor-pointer ${
+                    selectedEntities.includes(e.entity_id) 
+                      ? 'bg-teal-500 text-slate-950' 
+                      : 'border-slate-600 text-slate-400'
+                  }`}
+                  onClick={() => setSelectedEntities(prev => 
+                    prev.includes(e.entity_id) 
+                      ? prev.filter(id => id !== e.entity_id)
+                      : [...prev, e.entity_id]
+                  )}
+                >
+                  {e.name}
+                </Badge>
+              ))}
+            </div>
+          </div>
+
+          {/* Recording section */}
+          <div className="p-6 rounded-xl bg-slate-800/50 border border-slate-700">
+            <div className="flex flex-col items-center">
+              <button
+                onClick={isRecording ? stopRecording : startRecording}
+                disabled={loading}
+                className={`w-20 h-20 rounded-full flex items-center justify-center transition-all ${
+                  isRecording 
+                    ? 'bg-red-500 animate-pulse' 
+                    : audioBlob
+                      ? 'bg-emerald-500'
+                      : 'bg-gradient-to-tr from-teal-500 to-indigo-500 hover:scale-105'
+                }`}
+              >
+                {isRecording ? (
+                  <StopCircle className="w-10 h-10 text-white" />
+                ) : audioBlob ? (
+                  <CheckCircle2 className="w-10 h-10 text-white" />
+                ) : (
+                  <Mic className="w-10 h-10 text-slate-950" />
+                )}
+              </button>
+              
+              <p className="mt-4 text-2xl font-mono text-white">{formatTime(recordingTime)}</p>
+              <p className="text-sm text-slate-400 mt-2">
+                {isRecording 
+                  ? 'Recording... Click to stop' 
+                  : audioBlob 
+                    ? 'Recording complete!'
+                    : 'Click to start recording'}
+              </p>
+              
+              {audioBlob && !isRecording && (
+                <Button
+                  onClick={() => { setAudioBlob(null); setRecordingTime(0); }}
+                  variant="ghost"
+                  className="mt-2 text-slate-400"
+                >
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  Discard recording
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose} className="text-slate-400">Cancel</Button>
+          <Button 
+            onClick={handleSubmit}
+            disabled={loading || !title.trim()}
+            className="bg-teal-500 hover:bg-teal-400 text-slate-950"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                Processing...
+              </>
+            ) : (
+              <>
+                <Save className="w-4 h-4 mr-2" />
+                {audioBlob ? 'Save & Transcribe' : 'Save'}
+              </>
+            )}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+// ============== MEETING DETAIL MODAL ==============
+const MeetingDetailModal = ({ meeting, entities, onClose, onUpdated }) => {
+  const [editedSummary, setEditedSummary] = useState(meeting.edited_summary || meeting.ai_summary || '');
+  const [loading, setLoading] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+
+  const handleUploadAudio = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    setIsUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      
+      toast.info('Transcribing audio...');
+      await api.post(`/meetings/${meeting.meeting_id}/transcribe`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+
+      toast.info('Generating AI summary...');
+      await api.post(`/meetings/${meeting.meeting_id}/summarize`);
+
+      toast.success('Transcription complete!');
+      onUpdated();
+    } catch (error) {
+      toast.error('Failed to process audio');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleGenerateSummary = async () => {
+    setLoading(true);
+    try {
+      await api.post(`/meetings/${meeting.meeting_id}/summarize`);
+      toast.success('Summary generated!');
+      onUpdated();
+    } catch (error) {
+      toast.error('Failed to generate summary');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleApprove = async () => {
+    setLoading(true);
+    try {
+      await api.post(`/meetings/${meeting.meeting_id}/approve`, null, {
+        params: { edited_summary: editedSummary }
+      });
+      toast.success('Meeting approved! Transcription deleted.');
+      onUpdated();
+    } catch (error) {
+      toast.error('Failed to approve');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!window.confirm('Delete this meeting?')) return;
+    
+    try {
+      await api.delete(`/meetings/${meeting.meeting_id}`);
+      toast.success('Meeting deleted');
+      onUpdated();
+    } catch (error) {
+      toast.error('Failed to delete');
+    }
+  };
+
+  const relatedEntities = entities.filter(e => meeting.entity_ids?.includes(e.entity_id));
+
+  return (
+    <Dialog open={true} onOpenChange={onClose}>
+      <DialogContent className="bg-slate-900 border-slate-800 max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <div className="flex items-center justify-between">
+            <DialogTitle className="text-white font-['Outfit']">{meeting.title}</DialogTitle>
+            <Badge className={`${
+              meeting.status === 'approved' ? 'bg-emerald-500/20 text-emerald-400' :
+              meeting.status === 'reviewing' ? 'bg-amber-500/20 text-amber-400' :
+              'bg-slate-500/20 text-slate-400'
+            }`}>
+              {meeting.status}
+            </Badge>
+          </div>
+          {meeting.description && (
+            <DialogDescription className="text-slate-400">{meeting.description}</DialogDescription>
+          )}
+        </DialogHeader>
+
+        <div className="space-y-6 py-4">
+          {/* Related entities */}
+          {relatedEntities.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {relatedEntities.map(e => (
+                <Badge key={e.entity_id} variant="secondary" className="bg-slate-700">
+                  {e.name}
+                </Badge>
+              ))}
+            </div>
+          )}
+
+          {/* Upload audio if no transcription */}
+          {!meeting.transcription && !meeting.ai_summary && (
+            <div className="p-6 rounded-xl bg-slate-800/50 border border-dashed border-slate-700 text-center">
+              <Upload className="w-12 h-12 mx-auto text-slate-500 mb-4" />
+              <p className="text-slate-400 mb-4">Upload an audio file to transcribe</p>
+              <label className="cursor-pointer">
+                <input
+                  type="file"
+                  accept="audio/*"
+                  onChange={handleUploadAudio}
+                  className="hidden"
+                />
+                <Button disabled={isUploading} className="bg-teal-500 hover:bg-teal-400 text-slate-950">
+                  {isUploading ? (
+                    <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Processing...</>
+                  ) : (
+                    <><Upload className="w-4 h-4 mr-2" /> Upload Audio</>
+                  )}
+                </Button>
+              </label>
+            </div>
+          )}
+
+          {/* Transcription (if exists and not approved) */}
+          {meeting.transcription && meeting.status !== 'approved' && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-sm text-slate-400">Transcription</label>
+                <Badge variant="outline" className="text-xs border-amber-500/50 text-amber-400">
+                  Will auto-delete after review
+                </Badge>
+              </div>
+              <div className="p-4 rounded-lg bg-slate-800/50 border border-slate-700 max-h-40 overflow-y-auto">
+                <p className="text-sm text-slate-300 whitespace-pre-wrap">{meeting.transcription}</p>
+              </div>
+            </div>
+          )}
+
+          {/* AI Summary */}
+          {meeting.ai_summary && (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-teal-400" />
+                <label className="text-sm text-slate-400">AI Summary</label>
+              </div>
+              <Textarea
+                value={editedSummary}
+                onChange={(e) => setEditedSummary(e.target.value)}
+                className="min-h-[200px] bg-slate-950/50 border-slate-700 text-white"
+                placeholder="Edit the summary if needed..."
+              />
+              <p className="text-xs text-slate-500">
+                Edit the summary as needed. Once approved, the transcription will be deleted.
+              </p>
+            </div>
+          )}
+
+          {/* Generate summary button */}
+          {meeting.transcription && !meeting.ai_summary && (
+            <Button
+              onClick={handleGenerateSummary}
+              disabled={loading}
+              className="w-full bg-indigo-500 hover:bg-indigo-400 text-white"
+            >
+              {loading ? (
+                <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Generating...</>
+              ) : (
+                <><Sparkles className="w-4 h-4 mr-2" /> Generate AI Summary</>
+              )}
+            </Button>
+          )}
+        </div>
+
+        <DialogFooter className="gap-2">
+          <Button variant="ghost" onClick={handleDelete} className="text-red-400">
+            <Trash2 className="w-4 h-4 mr-2" />
+            Delete
+          </Button>
+          <div className="flex-1" />
+          <Button variant="ghost" onClick={onClose} className="text-slate-400">Close</Button>
+          {meeting.ai_summary && meeting.status !== 'approved' && (
+            <Button 
+              onClick={handleApprove}
+              disabled={loading}
+              className="bg-emerald-500 hover:bg-emerald-400 text-white"
+            >
+              {loading ? (
+                <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Approving...</>
+              ) : (
+                <><CheckCircle2 className="w-4 h-4 mr-2" /> Approve & Delete Transcription</>
+              )}
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
 // ============== APP ROUTER ==============
 const AppRouter = () => {
   const location = useLocation();
   
-  // Check URL fragment for session_id - must be synchronous during render
   if (location.hash?.includes('session_id=')) {
     return <AuthCallback />;
   }
@@ -1386,46 +3650,18 @@ const AppRouter = () => {
     <Routes>
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/dashboard" element={
-        <ProtectedRoute>
-          <Layout><Dashboard /></Layout>
-        </ProtectedRoute>
-      } />
-      <Route path="/startups" element={
-        <ProtectedRoute>
-          <Layout><EntityListPage entityType="startup" title="Startups" icon={Rocket} /></Layout>
-        </ProtectedRoute>
-      } />
-      <Route path="/startups/:id" element={
-        <ProtectedRoute>
-          <Layout><EntityDetailPage /></Layout>
-        </ProtectedRoute>
-      } />
-      <Route path="/funds" element={
-        <ProtectedRoute>
-          <Layout><EntityListPage entityType="fund" title="Funds" icon={DollarSign} /></Layout>
-        </ProtectedRoute>
-      } />
-      <Route path="/funds/:id" element={
-        <ProtectedRoute>
-          <Layout><EntityDetailPage /></Layout>
-        </ProtectedRoute>
-      } />
-      <Route path="/people" element={
-        <ProtectedRoute>
-          <Layout><EntityListPage entityType="people" title="People" icon={Users} /></Layout>
-        </ProtectedRoute>
-      } />
-      <Route path="/people/:id" element={
-        <ProtectedRoute>
-          <Layout><EntityDetailPage /></Layout>
-        </ProtectedRoute>
-      } />
-      <Route path="/network" element={
-        <ProtectedRoute>
-          <Layout><NetworkPage /></Layout>
-        </ProtectedRoute>
-      } />
+      <Route path="/dashboard" element={<ProtectedRoute><Layout><Dashboard /></Layout></ProtectedRoute>} />
+      <Route path="/startups" element={<ProtectedRoute><Layout><EntityListPage entityType="startup" title="Startups" icon={Rocket} /></Layout></ProtectedRoute>} />
+      <Route path="/startups/:id" element={<ProtectedRoute><Layout><EntityDetailPage /></Layout></ProtectedRoute>} />
+      <Route path="/funds" element={<ProtectedRoute><Layout><EntityListPage entityType="fund" title="Funds" icon={DollarSign} /></Layout></ProtectedRoute>} />
+      <Route path="/funds/:id" element={<ProtectedRoute><Layout><EntityDetailPage /></Layout></ProtectedRoute>} />
+      <Route path="/projects" element={<ProtectedRoute><Layout><EntityListPage entityType="project" title="Projects & Ideas" icon={Lightbulb} /></Layout></ProtectedRoute>} />
+      <Route path="/projects/:id" element={<ProtectedRoute><Layout><EntityDetailPage /></Layout></ProtectedRoute>} />
+      <Route path="/people" element={<ProtectedRoute><Layout><EntityListPage entityType="people" title="People" icon={Users} /></Layout></ProtectedRoute>} />
+      <Route path="/people/:id" element={<ProtectedRoute><Layout><EntityDetailPage /></Layout></ProtectedRoute>} />
+      <Route path="/network" element={<ProtectedRoute><Layout><NetworkPage /></Layout></ProtectedRoute>} />
+      <Route path="/insights" element={<ProtectedRoute><Layout><AIInsightsPage /></Layout></ProtectedRoute>} />
+      <Route path="/meetings" element={<ProtectedRoute><Layout><MeetingsPage /></Layout></ProtectedRoute>} />
     </Routes>
   );
 };
@@ -1438,9 +3674,7 @@ function App() {
         <AppRouter />
         <Toaster 
           position="top-right" 
-          toastOptions={{
-            style: { background: '#0F172A', color: '#F8FAFC', border: '1px solid #1E293B' }
-          }}
+          toastOptions={{ style: { background: '#0F172A', color: '#F8FAFC', border: '1px solid #1E293B' } }}
         />
       </AuthProvider>
     </BrowserRouter>

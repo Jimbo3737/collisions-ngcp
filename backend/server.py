@@ -48,9 +48,12 @@ class User(UserBase):
 class EntityBase(BaseModel):
     model_config = ConfigDict(extra="ignore")
     name: str
-    entity_type: str  # startup, fund, investor, expert, director, adviser, stakeholder, individual
+    entity_type: str  # startup, fund, investor, expert, director, adviser, stakeholder, individual, project
     description: Optional[str] = None
     tags: List[str] = []
+    roles: List[str] = []  # For people: can be founder, director, investor, adviser, etc.
+    tier: int = 3  # Priority tier: 1 (highest) to 5 (lowest)
+    status: str = "active"  # active, inactive, archived, pipeline, idea
     metadata: Dict[str, Any] = {}
     connections: List[str] = []  # List of entity_ids this entity is connected to
 
@@ -67,8 +70,126 @@ class EntityUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
     tags: Optional[List[str]] = None
+    roles: Optional[List[str]] = None
+    tier: Optional[int] = None
+    status: Optional[str] = None
     metadata: Optional[Dict[str, Any]] = None
     connections: Optional[List[str]] = None
+
+# Tag management models
+class TagBase(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    name: str
+    color: str = "#14B8A6"  # Default teal
+    category: str = "general"  # stage, sector, location, status, priority, role, expertise, relationship
+
+class Tag(TagBase):
+    tag_id: str
+    created_by: str
+    created_at: datetime
+
+class TagCreate(TagBase):
+    pass
+
+class TagUpdate(BaseModel):
+    name: Optional[str] = None
+    color: Optional[str] = None
+    category: Optional[str] = None
+
+class BulkTagRequest(BaseModel):
+    entity_ids: List[str]
+    tags_to_add: List[str] = []
+    tags_to_remove: List[str] = []
+
+# Reminder models
+class ReminderBase(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    entity_id: str
+    title: str
+    description: Optional[str] = None
+    due_date: datetime
+    reminder_type: str = "follow_up"  # follow_up, meeting, deadline, check_in, review
+    priority: str = "medium"  # low, medium, high, urgent
+    is_completed: bool = False
+
+class Reminder(ReminderBase):
+    reminder_id: str
+    created_by: str
+    created_at: datetime
+    completed_at: Optional[datetime] = None
+
+class ReminderCreate(ReminderBase):
+    pass
+
+class ReminderUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    due_date: Optional[datetime] = None
+    reminder_type: Optional[str] = None
+    priority: Optional[str] = None
+    is_completed: Optional[bool] = None
+
+# AI Matching models
+class MatchSuggestion(BaseModel):
+    entity_a: Dict[str, Any]
+    entity_b: Dict[str, Any]
+    match_type: str  # person_to_project, person_to_startup, expertise_match, investor_fit
+    reason: str
+    confidence: float
+    action_items: List[str] = []
+
+# Meeting/Transcription models
+class MeetingBase(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    title: str
+    description: Optional[str] = None
+    entity_ids: List[str] = []  # Related entities
+    meeting_type: str = "meeting"  # meeting, voice_memo, call
+    
+class Meeting(MeetingBase):
+    meeting_id: str
+    transcription: Optional[str] = None
+    ai_summary: Optional[str] = None
+    edited_summary: Optional[str] = None
+    status: str = "draft"  # draft, reviewing, approved, archived
+    auto_delete_date: Optional[datetime] = None
+    created_by: str
+    created_at: datetime
+    updated_at: datetime
+
+class MeetingCreate(MeetingBase):
+    pass
+
+class MeetingUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    entity_ids: Optional[List[str]] = None
+    transcription: Optional[str] = None
+    ai_summary: Optional[str] = None
+    edited_summary: Optional[str] = None
+    status: Optional[str] = None
+
+# Chatbot models
+class ChatMessage(BaseModel):
+    message: str
+    use_voice: bool = False
+
+class ChatResponse(BaseModel):
+    response: str
+    entities_mentioned: List[Dict[str, Any]] = []
+    suggested_actions: List[str] = []
+
+# Admin Settings model
+class AdminSettings(BaseModel):
+    setting_id: str = "global_settings"
+    auto_delete_days: int = 7  # Default 7 days for transcription deletion
+    auto_delete_enabled: bool = True
+    updated_by: Optional[str] = None
+    updated_at: Optional[datetime] = None
+
+class AdminSettingsUpdate(BaseModel):
+    auto_delete_days: Optional[int] = None
+    auto_delete_enabled: Optional[bool] = None
 
 class UpdateBase(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -250,6 +371,9 @@ async def create_entity(entity: EntityCreate, user: User = Depends(get_current_u
         "entity_type": entity.entity_type,
         "description": entity.description,
         "tags": entity.tags,
+        "roles": entity.roles,
+        "tier": entity.tier,
+        "status": entity.status,
         "metadata": entity.metadata,
         "connections": entity.connections,
         "created_by": user.user_id,
@@ -265,22 +389,54 @@ async def get_entities(
     entity_type: Optional[str] = None,
     search: Optional[str] = None,
     tags: Optional[str] = None,
+    roles: Optional[str] = None,
+    tier: Optional[int] = None,
+    status: Optional[str] = None,
+    sort_by: Optional[str] = "created_at",
+    sort_order: Optional[str] = "desc",
     user: User = Depends(get_current_user)
 ):
-    """Get all entities with optional filtering"""
+    """Get all entities with filtering and sorting"""
     query = {}
+    
+    # Handle entity_type filter (can be comma-separated for people types)
     if entity_type:
-        query["entity_type"] = entity_type
+        if "," in entity_type:
+            type_list = [t.strip() for t in entity_type.split(",")]
+            query["entity_type"] = {"$in": type_list}
+        else:
+            query["entity_type"] = entity_type
+    
+    # Search in name and description
     if search:
         query["$or"] = [
             {"name": {"$regex": search, "$options": "i"}},
             {"description": {"$regex": search, "$options": "i"}}
         ]
+    
+    # Filter by tags (comma-separated, matches ANY)
     if tags:
-        tag_list = tags.split(",")
+        tag_list = [t.strip() for t in tags.split(",")]
         query["tags"] = {"$in": tag_list}
     
-    entities = await db.entities.find(query, {"_id": 0}).to_list(1000)
+    # Filter by roles (comma-separated, matches ANY)
+    if roles:
+        role_list = [r.strip() for r in roles.split(",")]
+        query["roles"] = {"$in": role_list}
+    
+    # Filter by tier
+    if tier is not None:
+        query["tier"] = tier
+    
+    # Filter by status
+    if status:
+        query["status"] = status
+    
+    # Sorting
+    sort_direction = -1 if sort_order == "desc" else 1
+    sort_field = sort_by if sort_by in ["created_at", "updated_at", "name", "tier"] else "created_at"
+    
+    entities = await db.entities.find(query, {"_id": 0}).sort(sort_field, sort_direction).to_list(1000)
     return [Entity(**e) for e in entities]
 
 @api_router.get("/entities/{entity_id}", response_model=Entity)
@@ -317,6 +473,94 @@ async def delete_entity(entity_id: str, user: User = Depends(get_current_user)):
     await db.updates.delete_many({"entity_id": entity_id})
     await db.connections.delete_many({"$or": [{"from_entity_id": entity_id}, {"to_entity_id": entity_id}]})
     return {"message": "Entity deleted"}
+
+# ============== BULK OPERATIONS ==============
+
+@api_router.post("/entities/bulk-tag")
+async def bulk_tag_entities(request: BulkTagRequest, user: User = Depends(get_current_user)):
+    """Add or remove tags from multiple entities at once"""
+    if not request.entity_ids:
+        raise HTTPException(status_code=400, detail="No entity IDs provided")
+    
+    updated_count = 0
+    for entity_id in request.entity_ids:
+        update_ops = {}
+        if request.tags_to_add:
+            update_ops["$addToSet"] = {"tags": {"$each": request.tags_to_add}}
+        if request.tags_to_remove:
+            update_ops["$pull"] = {"tags": {"$in": request.tags_to_remove}}
+        
+        if update_ops:
+            update_ops["$set"] = {"updated_at": datetime.now(timezone.utc).isoformat()}
+            result = await db.entities.update_one({"entity_id": entity_id}, update_ops)
+            if result.modified_count > 0:
+                updated_count += 1
+    
+    return {"message": f"Updated {updated_count} entities", "updated_count": updated_count}
+
+# ============== TAG MANAGEMENT ==============
+
+@api_router.post("/tags", response_model=Tag)
+async def create_tag(tag: TagCreate, user: User = Depends(get_current_user)):
+    """Create a new tag"""
+    # Check if tag with same name exists
+    existing = await db.tags.find_one({"name": tag.name.lower()})
+    if existing:
+        raise HTTPException(status_code=400, detail="Tag with this name already exists")
+    
+    tag_id = f"tag_{uuid.uuid4().hex[:12]}"
+    now = datetime.now(timezone.utc)
+    tag_doc = {
+        "tag_id": tag_id,
+        "name": tag.name.lower(),
+        "color": tag.color,
+        "category": tag.category,
+        "created_by": user.user_id,
+        "created_at": now.isoformat()
+    }
+    await db.tags.insert_one(tag_doc)
+    tag_doc.pop("_id", None)
+    return Tag(**tag_doc)
+
+@api_router.get("/tags", response_model=List[Tag])
+async def get_tags(category: Optional[str] = None, user: User = Depends(get_current_user)):
+    """Get all tags, optionally filtered by category"""
+    query = {}
+    if category:
+        query["category"] = category
+    
+    tags = await db.tags.find(query, {"_id": 0}).sort("name", 1).to_list(500)
+    return [Tag(**t) for t in tags]
+
+@api_router.patch("/tags/{tag_id}", response_model=Tag)
+async def update_tag(tag_id: str, tag_update: TagUpdate, user: User = Depends(get_current_user)):
+    """Update a tag"""
+    update_data = {k: v for k, v in tag_update.model_dump().items() if v is not None}
+    if "name" in update_data:
+        update_data["name"] = update_data["name"].lower()
+    
+    result = await db.tags.update_one({"tag_id": tag_id}, {"$set": update_data})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Tag not found")
+    
+    tag = await db.tags.find_one({"tag_id": tag_id}, {"_id": 0})
+    return Tag(**tag)
+
+@api_router.delete("/tags/{tag_id}")
+async def delete_tag(tag_id: str, user: User = Depends(get_current_user)):
+    """Delete a tag and remove it from all entities"""
+    tag = await db.tags.find_one({"tag_id": tag_id})
+    if not tag:
+        raise HTTPException(status_code=404, detail="Tag not found")
+    
+    # Remove tag from all entities
+    await db.entities.update_many(
+        {"tags": tag["name"]},
+        {"$pull": {"tags": tag["name"]}}
+    )
+    
+    await db.tags.delete_one({"tag_id": tag_id})
+    return {"message": "Tag deleted"}
 
 # ============== UPDATE ENDPOINTS ==============
 
@@ -618,9 +862,15 @@ async def get_dashboard_stats(user: User = Depends(get_current_user)):
     stats = {
         "total_startups": await db.entities.count_documents({"entity_type": "startup"}),
         "total_funds": await db.entities.count_documents({"entity_type": "fund"}),
+        "total_projects": await db.entities.count_documents({"entity_type": "project"}),
         "total_people": await db.entities.count_documents({"entity_type": {"$in": ["investor", "expert", "director", "adviser", "stakeholder", "individual"]}}),
         "total_updates": await db.updates.count_documents({}),
         "total_connections": await db.connections.count_documents({}),
+        "total_reminders": await db.reminders.count_documents({"is_completed": False}),
+        "overdue_reminders": await db.reminders.count_documents({
+            "is_completed": False,
+            "due_date": {"$lt": datetime.now(timezone.utc).isoformat()}
+        }),
         "recent_updates": await db.updates.count_documents({
             "created_at": {"$gte": (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()}
         })
@@ -633,11 +883,631 @@ async def get_dashboard_stats(user: User = Depends(get_current_user)):
     type_breakdown = await db.entities.aggregate(pipeline).to_list(20)
     stats["entity_breakdown"] = {item["_id"]: item["count"] for item in type_breakdown}
     
+    # Get tier breakdown for prioritization
+    tier_pipeline = [
+        {"$group": {"_id": "$tier", "count": {"$sum": 1}}}
+    ]
+    tier_breakdown = await db.entities.aggregate(tier_pipeline).to_list(10)
+    stats["tier_breakdown"] = {str(item["_id"]): item["count"] for item in tier_breakdown if item["_id"]}
+    
     # Get recent activity
     recent_updates = await db.updates.find({}, {"_id": 0}).sort("created_at", -1).to_list(5)
     stats["recent_activity"] = recent_updates
     
+    # Get upcoming reminders
+    upcoming_reminders = await db.reminders.find(
+        {"is_completed": False},
+        {"_id": 0}
+    ).sort("due_date", 1).to_list(5)
+    stats["upcoming_reminders"] = upcoming_reminders
+    
     return stats
+
+# ============== REMINDER ENDPOINTS ==============
+
+@api_router.post("/reminders", response_model=Reminder)
+async def create_reminder(reminder: ReminderCreate, user: User = Depends(get_current_user)):
+    """Create a new reminder"""
+    reminder_id = f"rem_{uuid.uuid4().hex[:12]}"
+    now = datetime.now(timezone.utc)
+    
+    # Verify entity exists
+    entity = await db.entities.find_one({"entity_id": reminder.entity_id})
+    if not entity:
+        raise HTTPException(status_code=404, detail="Entity not found")
+    
+    reminder_doc = {
+        "reminder_id": reminder_id,
+        "entity_id": reminder.entity_id,
+        "entity_name": entity["name"],
+        "title": reminder.title,
+        "description": reminder.description,
+        "due_date": reminder.due_date.isoformat() if isinstance(reminder.due_date, datetime) else reminder.due_date,
+        "reminder_type": reminder.reminder_type,
+        "priority": reminder.priority,
+        "is_completed": False,
+        "created_by": user.user_id,
+        "created_at": now.isoformat(),
+        "completed_at": None
+    }
+    await db.reminders.insert_one(reminder_doc)
+    reminder_doc.pop("_id", None)
+    return Reminder(**reminder_doc)
+
+@api_router.get("/reminders", response_model=List[Reminder])
+async def get_reminders(
+    entity_id: Optional[str] = None,
+    is_completed: Optional[bool] = None,
+    priority: Optional[str] = None,
+    upcoming_days: Optional[int] = None,
+    user: User = Depends(get_current_user)
+):
+    """Get reminders with filtering"""
+    query = {}
+    
+    if entity_id:
+        query["entity_id"] = entity_id
+    if is_completed is not None:
+        query["is_completed"] = is_completed
+    if priority:
+        query["priority"] = priority
+    if upcoming_days:
+        future_date = (datetime.now(timezone.utc) + timedelta(days=upcoming_days)).isoformat()
+        query["due_date"] = {"$lte": future_date}
+        query["is_completed"] = False
+    
+    reminders = await db.reminders.find(query, {"_id": 0}).sort("due_date", 1).to_list(100)
+    return [Reminder(**r) for r in reminders]
+
+@api_router.patch("/reminders/{reminder_id}", response_model=Reminder)
+async def update_reminder(reminder_id: str, update: ReminderUpdate, user: User = Depends(get_current_user)):
+    """Update a reminder"""
+    update_data = {k: v for k, v in update.model_dump().items() if v is not None}
+    
+    if "is_completed" in update_data and update_data["is_completed"]:
+        update_data["completed_at"] = datetime.now(timezone.utc).isoformat()
+    
+    if "due_date" in update_data and isinstance(update_data["due_date"], datetime):
+        update_data["due_date"] = update_data["due_date"].isoformat()
+    
+    result = await db.reminders.update_one(
+        {"reminder_id": reminder_id},
+        {"$set": update_data}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Reminder not found")
+    
+    reminder = await db.reminders.find_one({"reminder_id": reminder_id}, {"_id": 0})
+    return Reminder(**reminder)
+
+@api_router.delete("/reminders/{reminder_id}")
+async def delete_reminder(reminder_id: str, user: User = Depends(get_current_user)):
+    """Delete a reminder"""
+    result = await db.reminders.delete_one({"reminder_id": reminder_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Reminder not found")
+    return {"message": "Reminder deleted"}
+
+# ============== AI MATCHING AGENT ==============
+
+@api_router.get("/ai/match-suggestions", response_model=List[MatchSuggestion])
+async def get_match_suggestions(user: User = Depends(get_current_user)):
+    """AI-powered matching of people to projects/ideas/startups"""
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        api_key = os.environ.get("EMERGENT_LLM_KEY")
+        if not api_key:
+            return []
+        
+        # Get all entities
+        entities = await db.entities.find({}, {"_id": 0}).to_list(200)
+        
+        # Separate by type
+        people = [e for e in entities if e.get("entity_type") in ["investor", "expert", "director", "adviser", "stakeholder", "individual"]]
+        projects = [e for e in entities if e.get("entity_type") == "project"]
+        startups = [e for e in entities if e.get("entity_type") == "startup"]
+        
+        if len(people) < 1 or (len(projects) + len(startups)) < 1:
+            return []
+        
+        # Build context
+        people_summaries = []
+        for p in people[:30]:
+            roles = ", ".join(p.get("roles", [])) or p.get("entity_type", "")
+            tags = ", ".join(p.get("tags", []))
+            people_summaries.append(f"- {p['name']} (roles: {roles}, tags: {tags}): {p.get('description', 'No description')[:150]}")
+        
+        opportunity_summaries = []
+        for o in (projects + startups)[:30]:
+            tags = ", ".join(o.get("tags", []))
+            status = o.get("status", "active")
+            opportunity_summaries.append(f"- {o['name']} ({o['entity_type']}, status: {status}, tags: {tags}): {o.get('description', 'No description')[:150]}")
+        
+        chat = LlmChat(
+            api_key=api_key,
+            session_id=f"matching_{uuid.uuid4().hex[:8]}",
+            system_message="You are an expert at matching people with opportunities in a startup ecosystem. Consider expertise, interests, roles, and potential value-add when suggesting matches."
+        ).with_model("openai", "gpt-5.2")
+        
+        prompt = f"""Analyze these people and opportunities in our portfolio and suggest the best matches:
+
+PEOPLE:
+{chr(10).join(people_summaries)}
+
+OPPORTUNITIES (Projects & Startups):
+{chr(10).join(opportunity_summaries)}
+
+Suggest 5 high-value matches. For each, explain:
+1. The person and opportunity names
+2. Match type (advisor_fit, investor_fit, expertise_match, mentor_fit, board_candidate)
+3. Why they should be connected
+4. Confidence score (0-1)
+5. Specific action items (2-3 things to do)
+
+Format as JSON array: [{{"person": "name", "opportunity": "name", "match_type": "...", "reason": "...", "confidence": 0.8, "action_items": ["...", "..."]}}]"""
+
+        response = await chat.send_message(UserMessage(text=prompt))
+        
+        # Parse AI response
+        import json
+        import re
+        json_match = re.search(r'\[.*\]', response, re.DOTALL)
+        if not json_match:
+            return []
+        
+        suggestions_raw = json.loads(json_match.group())
+        
+        # Map names back to entities
+        entity_map = {e["name"].lower(): e for e in entities}
+        suggestions = []
+        for s in suggestions_raw[:5]:
+            person = entity_map.get(s.get("person", "").lower())
+            opportunity = entity_map.get(s.get("opportunity", "").lower())
+            if person and opportunity:
+                suggestions.append(MatchSuggestion(
+                    entity_a=person,
+                    entity_b=opportunity,
+                    match_type=s.get("match_type", "expertise_match"),
+                    reason=s.get("reason", "Potential synergy"),
+                    confidence=float(s.get("confidence", 0.5)),
+                    action_items=s.get("action_items", [])
+                ))
+        
+        return suggestions
+    except Exception as e:
+        logger.error(f"Match suggestions error: {e}")
+        return []
+
+@api_router.post("/ai/scan-changes")
+async def scan_for_changes(user: User = Depends(get_current_user)):
+    """AI agent to scan for changes and generate insights"""
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        api_key = os.environ.get("EMERGENT_LLM_KEY")
+        if not api_key:
+            raise HTTPException(status_code=500, detail="API key not configured")
+        
+        # Get recent updates (last 7 days)
+        week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+        recent_updates = await db.updates.find(
+            {"created_at": {"$gte": week_ago}},
+            {"_id": 0}
+        ).to_list(50)
+        
+        if not recent_updates:
+            return {
+                "summary": "No recent updates to analyze",
+                "key_changes": [],
+                "action_items": [],
+                "alerts": []
+            }
+        
+        # Get entity details for context
+        entity_ids = list(set(u["entity_id"] for u in recent_updates))
+        entities = await db.entities.find(
+            {"entity_id": {"$in": entity_ids}},
+            {"_id": 0}
+        ).to_list(50)
+        entity_map = {e["entity_id"]: e for e in entities}
+        
+        # Build context
+        update_summaries = []
+        for u in recent_updates:
+            entity = entity_map.get(u["entity_id"], {})
+            update_summaries.append(f"- {entity.get('name', 'Unknown')} ({u['update_type']}): {u.get('summary') or u.get('content', '')[:200]}")
+        
+        chat = LlmChat(
+            api_key=api_key,
+            session_id=f"scan_{uuid.uuid4().hex[:8]}",
+            system_message="You are a portfolio analyst for a government startup fund. Analyze updates and identify key changes, concerns, opportunities, and required follow-ups."
+        ).with_model("openai", "gpt-5.2")
+        
+        prompt = f"""Analyze these recent portfolio updates from the past week:
+
+{chr(10).join(update_summaries)}
+
+Provide:
+1. Executive summary (2-3 sentences)
+2. Key changes/developments (bullet points)
+3. Recommended action items with priority (high/medium/low)
+4. Any alerts or concerns
+
+Format as JSON: {{"summary": "...", "key_changes": ["..."], "action_items": [{{"item": "...", "priority": "high", "entity": "..."}}], "alerts": ["..."]}}"""
+
+        response = await chat.send_message(UserMessage(text=prompt))
+        
+        # Parse response
+        import json
+        import re
+        json_match = re.search(r'\{.*\}', response, re.DOTALL)
+        if json_match:
+            return json.loads(json_match.group())
+        
+        return {
+            "summary": response[:500],
+            "key_changes": [],
+            "action_items": [],
+            "alerts": []
+        }
+    except Exception as e:
+        logger.error(f"Scan changes error: {e}")
+        raise HTTPException(status_code=500, detail=f"Scan failed: {str(e)}")
+
+# ============== CHATBOT ==============
+
+@api_router.post("/chat", response_model=ChatResponse)
+async def chat_with_crm(message: ChatMessage, user: User = Depends(get_current_user)):
+    """AI chatbot to explore the CRM via natural conversation"""
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        api_key = os.environ.get("EMERGENT_LLM_KEY")
+        if not api_key:
+            raise HTTPException(status_code=500, detail="API key not configured")
+        
+        # Get all entities and connections for context
+        entities = await db.entities.find({}, {"_id": 0}).to_list(200)
+        connections = await db.connections.find({}, {"_id": 0}).to_list(500)
+        
+        # Build context
+        entity_summaries = []
+        for e in entities:
+            roles = ", ".join(e.get("roles", [])) if e.get("roles") else ""
+            tags = ", ".join(e.get("tags", [])) if e.get("tags") else ""
+            tier = f"Tier {e.get('tier', 3)}" if e.get("tier") else ""
+            entity_summaries.append(
+                f"- {e['name']} (type: {e['entity_type']}, {roles}, tags: {tags}, {tier}): {e.get('description', '')[:150]}"
+            )
+        
+        # Build connection context
+        entity_map = {e["entity_id"]: e["name"] for e in entities}
+        connection_summaries = []
+        for c in connections[:100]:
+            from_name = entity_map.get(c["from_entity_id"], "Unknown")
+            to_name = entity_map.get(c["to_entity_id"], "Unknown")
+            connection_summaries.append(f"- {from_name} -> {to_name} ({c['relationship_type']})")
+        
+        system_prompt = f"""You are a helpful assistant for a government startup fund CRM called Nexus Fund.
+You help users discover people, startups, projects, and connections in their portfolio.
+Be conversational and friendly. When users ask about people or entities, provide relevant information and suggest connections.
+
+PORTFOLIO DATA:
+Entities ({len(entities)} total):
+{chr(10).join(entity_summaries[:50])}
+
+Connections ({len(connections)} total):
+{chr(10).join(connection_summaries[:30])}
+
+When responding:
+1. Answer the user's question directly
+2. Mention specific entities by name when relevant
+3. Suggest potential introductions or connections if appropriate
+4. Be concise but helpful"""
+
+        chat = LlmChat(
+            api_key=api_key,
+            session_id=f"chat_{user.user_id}_{uuid.uuid4().hex[:8]}",
+            system_message=system_prompt
+        ).with_model("openai", "gpt-5.2")
+        
+        response = await chat.send_message(UserMessage(text=message.message))
+        
+        # Extract mentioned entities
+        mentioned_entities = []
+        response_lower = response.lower()
+        for e in entities:
+            if e["name"].lower() in response_lower:
+                mentioned_entities.append(e)
+        
+        # Generate suggested actions
+        suggested_actions = []
+        if "introduce" in response_lower or "connect" in response_lower:
+            suggested_actions.append("Create a new connection between mentioned entities")
+        if "follow up" in response_lower or "check in" in response_lower:
+            suggested_actions.append("Set a reminder for follow-up")
+        if any(word in response_lower for word in ["meeting", "call", "schedule"]):
+            suggested_actions.append("Schedule a meeting")
+        
+        return ChatResponse(
+            response=response,
+            entities_mentioned=mentioned_entities[:5],
+            suggested_actions=suggested_actions
+        )
+    except Exception as e:
+        logger.error(f"Chat error: {e}")
+        raise HTTPException(status_code=500, detail=f"Chat failed: {str(e)}")
+
+# ============== MEETING/TRANSCRIPTION ==============
+
+@api_router.post("/meetings", response_model=Meeting)
+async def create_meeting(meeting: MeetingCreate, user: User = Depends(get_current_user)):
+    """Create a new meeting/recording session"""
+    meeting_id = f"mtg_{uuid.uuid4().hex[:12]}"
+    now = datetime.now(timezone.utc)
+    
+    # Get auto-delete settings
+    settings = await db.settings.find_one({"setting_id": "global_settings"})
+    auto_delete_days = settings.get("auto_delete_days", 7) if settings else 7
+    auto_delete_enabled = settings.get("auto_delete_enabled", True) if settings else True
+    
+    auto_delete_date = None
+    if auto_delete_enabled:
+        auto_delete_date = (now + timedelta(days=auto_delete_days)).isoformat()
+    
+    meeting_doc = {
+        "meeting_id": meeting_id,
+        "title": meeting.title,
+        "description": meeting.description,
+        "entity_ids": meeting.entity_ids,
+        "meeting_type": meeting.meeting_type,
+        "transcription": None,
+        "ai_summary": None,
+        "edited_summary": None,
+        "status": "draft",
+        "auto_delete_date": auto_delete_date,
+        "created_by": user.user_id,
+        "created_at": now.isoformat(),
+        "updated_at": now.isoformat()
+    }
+    await db.meetings.insert_one(meeting_doc)
+    meeting_doc.pop("_id", None)
+    return Meeting(**meeting_doc)
+
+@api_router.get("/meetings", response_model=List[Meeting])
+async def get_meetings(
+    status: Optional[str] = None,
+    user: User = Depends(get_current_user)
+):
+    """Get all meetings"""
+    query = {}
+    if status:
+        query["status"] = status
+    
+    meetings = await db.meetings.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return [Meeting(**m) for m in meetings]
+
+@api_router.get("/meetings/{meeting_id}", response_model=Meeting)
+async def get_meeting(meeting_id: str, user: User = Depends(get_current_user)):
+    """Get a specific meeting"""
+    meeting = await db.meetings.find_one({"meeting_id": meeting_id}, {"_id": 0})
+    if not meeting:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    return Meeting(**meeting)
+
+@api_router.patch("/meetings/{meeting_id}", response_model=Meeting)
+async def update_meeting(meeting_id: str, update: MeetingUpdate, user: User = Depends(get_current_user)):
+    """Update a meeting"""
+    update_data = {k: v for k, v in update.model_dump().items() if v is not None}
+    update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    
+    result = await db.meetings.update_one(
+        {"meeting_id": meeting_id},
+        {"$set": update_data}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    
+    meeting = await db.meetings.find_one({"meeting_id": meeting_id}, {"_id": 0})
+    return Meeting(**meeting)
+
+@api_router.post("/meetings/{meeting_id}/transcribe")
+async def transcribe_meeting(meeting_id: str, file: UploadFile = File(...), user: User = Depends(get_current_user)):
+    """Transcribe audio file for a meeting"""
+    meeting = await db.meetings.find_one({"meeting_id": meeting_id})
+    if not meeting:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    
+    try:
+        from emergentintegrations.llm.openai import OpenAISpeechToText
+        api_key = os.environ.get("EMERGENT_LLM_KEY")
+        if not api_key:
+            raise HTTPException(status_code=500, detail="API key not configured")
+        
+        # Save uploaded file temporarily
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".webm") as tmp:
+            content = await file.read()
+            tmp.write(content)
+            tmp_path = tmp.name
+        
+        try:
+            stt = OpenAISpeechToText(api_key=api_key)
+            with open(tmp_path, "rb") as audio_file:
+                response = await stt.transcribe(
+                    file=audio_file,
+                    model="whisper-1",
+                    response_format="json",
+                    language="en"
+                )
+            transcription = response.text
+            
+            # Update meeting with transcription
+            await db.meetings.update_one(
+                {"meeting_id": meeting_id},
+                {"$set": {
+                    "transcription": transcription,
+                    "status": "reviewing",
+                    "updated_at": datetime.now(timezone.utc).isoformat()
+                }}
+            )
+            
+            return {"transcription": transcription, "meeting_id": meeting_id}
+        finally:
+            os.unlink(tmp_path)
+    except Exception as e:
+        logger.error(f"Meeting transcription error: {e}")
+        raise HTTPException(status_code=500, detail=f"Transcription failed: {str(e)}")
+
+@api_router.post("/meetings/{meeting_id}/summarize")
+async def summarize_meeting(meeting_id: str, user: User = Depends(get_current_user)):
+    """Generate AI summary for a meeting"""
+    meeting = await db.meetings.find_one({"meeting_id": meeting_id})
+    if not meeting:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    
+    if not meeting.get("transcription"):
+        raise HTTPException(status_code=400, detail="No transcription available to summarize")
+    
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        api_key = os.environ.get("EMERGENT_LLM_KEY")
+        if not api_key:
+            raise HTTPException(status_code=500, detail="API key not configured")
+        
+        # Get related entities for context
+        entity_names = []
+        if meeting.get("entity_ids"):
+            entities = await db.entities.find(
+                {"entity_id": {"$in": meeting["entity_ids"]}},
+                {"_id": 0, "name": 1}
+            ).to_list(20)
+            entity_names = [e["name"] for e in entities]
+        
+        chat = LlmChat(
+            api_key=api_key,
+            session_id=f"meeting_summary_{meeting_id}",
+            system_message="You are an expert at summarizing business meetings. Create clear, actionable summaries with key decisions, action items, and follow-ups."
+        ).with_model("openai", "gpt-5.2")
+        
+        prompt = f"""Summarize this {meeting.get('meeting_type', 'meeting')} titled "{meeting.get('title', 'Meeting')}".
+{f"Related entities: {', '.join(entity_names)}" if entity_names else ""}
+
+Transcription:
+{meeting['transcription']}
+
+Provide a structured summary with:
+1. Overview (2-3 sentences)
+2. Key Points Discussed
+3. Decisions Made
+4. Action Items (with owners if mentioned)
+5. Follow-up Items"""
+
+        response = await chat.send_message(UserMessage(text=prompt))
+        
+        # Update meeting with AI summary
+        await db.meetings.update_one(
+            {"meeting_id": meeting_id},
+            {"$set": {
+                "ai_summary": response,
+                "updated_at": datetime.now(timezone.utc).isoformat()
+            }}
+        )
+        
+        return {"ai_summary": response, "meeting_id": meeting_id}
+    except Exception as e:
+        logger.error(f"Meeting summarization error: {e}")
+        raise HTTPException(status_code=500, detail=f"Summarization failed: {str(e)}")
+
+@api_router.post("/meetings/{meeting_id}/approve")
+async def approve_meeting(meeting_id: str, edited_summary: Optional[str] = None, user: User = Depends(get_current_user)):
+    """Approve meeting summary and optionally delete transcription"""
+    meeting = await db.meetings.find_one({"meeting_id": meeting_id})
+    if not meeting:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    
+    update_data = {
+        "status": "approved",
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    if edited_summary:
+        update_data["edited_summary"] = edited_summary
+    
+    # Delete transcription upon approval (as per requirement)
+    update_data["transcription"] = None
+    
+    await db.meetings.update_one(
+        {"meeting_id": meeting_id},
+        {"$set": update_data}
+    )
+    
+    meeting_updated = await db.meetings.find_one({"meeting_id": meeting_id}, {"_id": 0})
+    return Meeting(**meeting_updated)
+
+@api_router.delete("/meetings/{meeting_id}")
+async def delete_meeting(meeting_id: str, user: User = Depends(get_current_user)):
+    """Delete a meeting"""
+    result = await db.meetings.delete_one({"meeting_id": meeting_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    return {"message": "Meeting deleted"}
+
+# ============== ADMIN SETTINGS ==============
+
+@api_router.get("/settings", response_model=AdminSettings)
+async def get_settings(user: User = Depends(get_current_user)):
+    """Get admin settings"""
+    settings = await db.settings.find_one({"setting_id": "global_settings"}, {"_id": 0})
+    if not settings:
+        # Create default settings
+        default_settings = {
+            "setting_id": "global_settings",
+            "auto_delete_days": 7,
+            "auto_delete_enabled": True,
+            "updated_by": None,
+            "updated_at": None
+        }
+        await db.settings.insert_one(default_settings)
+        return AdminSettings(**default_settings)
+    return AdminSettings(**settings)
+
+@api_router.patch("/settings", response_model=AdminSettings)
+async def update_settings(update: AdminSettingsUpdate, user: User = Depends(get_current_user)):
+    """Update admin settings (admin only)"""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    update_data = {k: v for k, v in update.model_dump().items() if v is not None}
+    update_data["updated_by"] = user.user_id
+    update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    
+    await db.settings.update_one(
+        {"setting_id": "global_settings"},
+        {"$set": update_data},
+        upsert=True
+    )
+    
+    settings = await db.settings.find_one({"setting_id": "global_settings"}, {"_id": 0})
+    return AdminSettings(**settings)
+
+# ============== AUTO-DELETE CLEANUP ==============
+
+@api_router.post("/admin/cleanup-transcriptions")
+async def cleanup_transcriptions(user: User = Depends(get_current_user)):
+    """Manually trigger cleanup of expired transcriptions (admin only)"""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    now = datetime.now(timezone.utc).isoformat()
+    
+    # Find meetings with expired auto_delete_date that still have transcriptions
+    result = await db.meetings.update_many(
+        {
+            "auto_delete_date": {"$lt": now},
+            "transcription": {"$ne": None}
+        },
+        {"$set": {"transcription": None, "updated_at": now}}
+    )
+    
+    return {"cleaned_up": result.modified_count}
 
 # ============== SEARCH ==============
 
