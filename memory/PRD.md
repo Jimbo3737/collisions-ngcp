@@ -100,6 +100,8 @@ Build a CRM system for a government-backed startup fund investing directly from 
 - [x] Deals/Investments tracking
 - [x] Weekly Digest emails (Resend)
 - [x] News Scanning for portfolio
+- [x] **Deal Pipeline Kanban Board** - Drag-drop deals through 9 stages
+- [x] **Deal Analytics Dashboard** - Investment trends, pipeline distribution, fund performance
 
 ### P1 - High Priority (Next Phase)
 - [ ] Microsoft Azure AD SSO
@@ -107,7 +109,6 @@ Build a CRM system for a government-backed startup fund investing directly from 
 - [ ] Companies Office NZ API integration
 - [ ] Push notifications for reminders
 - [ ] Entity edit modal
-- [ ] Deal analytics dashboard
 
 ### P2 - Medium Priority
 - [ ] Advanced network graph (force-directed)
@@ -120,6 +121,20 @@ Build a CRM system for a government-backed startup fund investing directly from 
 - [ ] Calendar integration
 - [ ] Document attachments
 - [ ] Real-time collaboration
+
+### 5. Deal Pipeline (Kanban)
+- 9 Pipeline Stages: Watchlist → Screening → Ready for Screening → In DD → Ready for IC → IC Approved → In Completion → Post Completion → Lost
+- Drag-and-drop deals between stages
+- Priority indicators (low, medium, high, urgent)
+- Filter by stage
+- Team member avatars on deal cards
+
+### 6. Deal Analytics Dashboard
+- Overview stats: Total deals, active pipeline, completed, lost
+- Pipeline value and total invested metrics
+- Charts: Pipeline distribution, monthly trend, investment stages
+- Pie chart: Deal types breakdown
+- Fund performance table
 
 ## Admin Settings
 - `auto_delete_days`: Number of days before transcription auto-delete (default: 7)
