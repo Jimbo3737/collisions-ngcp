@@ -5,6 +5,14 @@ import { motion, AnimatePresence } from "framer-motion";
 import axios from "axios";
 import "@/App.css";
 
+// DnD Kit for drag and drop
+import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragOverlay } from '@dnd-kit/core';
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+
+// Recharts for analytics
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line, Legend } from 'recharts';
+
 // Shadcn components
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,11 +37,28 @@ import {
   Rocket, DollarSign, UserCheck, Clock, ArrowUpRight, Globe, Tag, Filter,
   SortAsc, SortDesc, CheckSquare, Square, Palette, ChevronDown, ArrowRight,
   Lightbulb, Bell, AlertTriangle, Star, Zap, RefreshCw, Target, CheckCircle2,
-  MessageCircle, Video, StopCircle, Play, Pause, Save, Upload, Loader2
+  MessageCircle, Video, StopCircle, Play, Pause, Save, Upload, Loader2,
+  Kanban, BarChart3, PieChart as PieChartIcon, GripVertical, MoveRight, XCircle
 } from "lucide-react";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
+
+// Pipeline stages for deals workflow
+const PIPELINE_STAGES = [
+  { id: 'watchlist', label: 'Watchlist', color: '#64748B', description: 'Pre-screening' },
+  { id: 'screening', label: 'Screening', color: '#8B5CF6', description: 'Currently reviewing' },
+  { id: 'ready_for_screening', label: 'Ready for Screening', color: '#6366F1', description: 'Prepared for committee' },
+  { id: 'in_dd', label: 'In DD', color: '#3B82F6', description: 'Due Diligence' },
+  { id: 'ready_for_ic', label: 'Ready for IC', color: '#14B8A6', description: 'Investment Committee ready' },
+  { id: 'ic_approved', label: 'IC Approved', color: '#10B981', description: 'Approved for investment' },
+  { id: 'in_completion', label: 'In Completion', color: '#F59E0B', description: 'Completing deal' },
+  { id: 'post_completion', label: 'Post Completion', color: '#22C55E', description: 'Active portfolio' },
+  { id: 'lost', label: 'Lost', color: '#EF4444', description: 'Declined/Lost' }
+];
+
+// Chart colors
+const CHART_COLORS = ['#14B8A6', '#6366F1', '#F59E0B', '#F43F5E', '#10B981', '#3B82F6', '#8B5CF6', '#F97316', '#64748B'];
 
 // Create axios instance with credentials
 const api = axios.create({
@@ -383,6 +408,7 @@ const Sidebar = () => {
     { icon: Rocket, label: 'Startups', path: '/startups' },
     { icon: DollarSign, label: 'Funds', path: '/funds' },
     { icon: Briefcase, label: 'Deals', path: '/deals' },
+    { icon: Kanban, label: 'Deal Pipeline', path: '/deals/pipeline' },
     { icon: Lightbulb, label: 'Projects', path: '/projects' },
     { icon: Users, label: 'People', path: '/people' },
     { icon: Network, label: 'Network', path: '/network' },
@@ -3765,16 +3791,20 @@ const MeetingDetailModal = ({ meeting, entities, onClose, onUpdated }) => {
   );
 };
 
-// ============== DEALS PAGE ==============
+// ============== DEALS PAGE (Hub) ==============
 const DealsPage = () => {
+  const navigate = useNavigate();
   const [deals, setDeals] = useState([]);
   const [entities, setEntities] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
+  const [filterStage, setFilterStage] = useState('all');
+  const [analytics, setAnalytics] = useState(null);
 
   useEffect(() => {
     fetchDeals();
     fetchEntities();
+    fetchAnalytics();
   }, []);
 
   const fetchDeals = async () => {
@@ -3795,46 +3825,157 @@ const DealsPage = () => {
     } catch (error) {}
   };
 
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'pipeline': return 'bg-amber-500/20 text-amber-400';
-      case 'active': return 'bg-emerald-500/20 text-emerald-400';
-      case 'closed': return 'bg-blue-500/20 text-blue-400';
-      case 'exited': return 'bg-purple-500/20 text-purple-400';
-      default: return 'bg-slate-500/20 text-slate-400';
-    }
+  const fetchAnalytics = async () => {
+    try {
+      const response = await api.get('/deals/analytics/summary');
+      setAnalytics(response.data);
+    } catch (error) {}
+  };
+
+  const getPipelineStageColor = (stage) => {
+    const found = PIPELINE_STAGES.find(s => s.id === stage);
+    return found ? found.color : '#64748B';
+  };
+
+  const getPipelineStageLabel = (stage) => {
+    const found = PIPELINE_STAGES.find(s => s.id === stage);
+    return found ? found.label : stage;
   };
 
   const funds = entities.filter(e => e.entity_type === 'fund');
   const startups = entities.filter(e => e.entity_type === 'startup');
   const people = entities.filter(e => ['investor', 'expert', 'director', 'adviser'].includes(e.entity_type));
 
+  const filteredDeals = filterStage === 'all' 
+    ? deals 
+    : deals.filter(d => d.pipeline_stage === filterStage);
+
   return (
     <div className="p-8" data-testid="deals-page">
+      {/* Header with Navigation */}
       <div className="flex items-center justify-between mb-8">
         <div>
           <h1 className="text-3xl font-bold text-white font-['Outfit'] flex items-center gap-3">
             <Briefcase className="w-8 h-8 text-teal-400" />
             Deals & Investments
           </h1>
-          <p className="text-slate-400 mt-1">Track portfolio investments and deal team attribution</p>
+          <p className="text-slate-400 mt-1">Track portfolio investments through your deal pipeline</p>
         </div>
-        <Button 
-          onClick={() => setShowCreate(true)}
-          className="bg-teal-500 hover:bg-teal-400 text-slate-950 rounded-full"
-        >
-          <Plus className="w-4 h-4 mr-2" />
-          New Deal
-        </Button>
+        <div className="flex gap-3">
+          <Button 
+            variant="outline" 
+            onClick={() => navigate('/deals/pipeline')}
+            className="border-slate-700 text-slate-300 hover:bg-slate-800"
+          >
+            <Kanban className="w-4 h-4 mr-2" />
+            Pipeline Board
+          </Button>
+          <Button 
+            variant="outline"
+            onClick={() => navigate('/deals/analytics')}
+            className="border-slate-700 text-slate-300 hover:bg-slate-800"
+          >
+            <BarChart3 className="w-4 h-4 mr-2" />
+            Analytics
+          </Button>
+          <Button 
+            onClick={() => setShowCreate(true)}
+            className="bg-teal-500 hover:bg-teal-400 text-slate-950 rounded-full"
+          >
+            <Plus className="w-4 h-4 mr-2" />
+            New Deal
+          </Button>
+        </div>
       </div>
 
+      {/* Quick Stats */}
+      {analytics && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+          <Card className="bg-slate-900/50 border-slate-800">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-teal-500/20 flex items-center justify-center">
+                  <Briefcase className="w-5 h-5 text-teal-400" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold text-white">{analytics.overview?.total_deals || 0}</p>
+                  <p className="text-xs text-slate-400">Total Deals</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="bg-slate-900/50 border-slate-800">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-blue-500/20 flex items-center justify-center">
+                  <Target className="w-5 h-5 text-blue-400" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold text-white">{analytics.overview?.active_pipeline || 0}</p>
+                  <p className="text-xs text-slate-400">Active Pipeline</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="bg-slate-900/50 border-slate-800">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-emerald-500/20 flex items-center justify-center">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold text-white">{analytics.overview?.completed_deals || 0}</p>
+                  <p className="text-xs text-slate-400">Completed</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="bg-slate-900/50 border-slate-800">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-amber-500/20 flex items-center justify-center">
+                  <DollarSign className="w-5 h-5 text-amber-400" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold text-white">
+                    ${((analytics.overview?.total_pipeline_value || 0) / 1000000).toFixed(1)}M
+                  </p>
+                  <p className="text-xs text-slate-400">Pipeline Value</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Filter */}
+      <div className="flex gap-4 mb-6">
+        <Select value={filterStage} onValueChange={setFilterStage}>
+          <SelectTrigger className="w-64 bg-slate-900/50 border-slate-700 text-white">
+            <SelectValue placeholder="Filter by stage" />
+          </SelectTrigger>
+          <SelectContent className="bg-slate-900 border-slate-700">
+            <SelectItem value="all" className="text-white">All Stages</SelectItem>
+            {PIPELINE_STAGES.map(stage => (
+              <SelectItem key={stage.id} value={stage.id} className="text-white">
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full" style={{ backgroundColor: stage.color }} />
+                  {stage.label}
+                </div>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Deals Grid */}
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {[1,2,3].map(i => <Skeleton key={i} className="h-48 bg-slate-800" />)}
         </div>
-      ) : deals.length > 0 ? (
+      ) : filteredDeals.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {deals.map((deal, i) => (
+          {filteredDeals.map((deal, i) => (
             <motion.div
               key={deal.deal_id}
               initial={{ opacity: 0, y: 20 }}
@@ -3847,15 +3988,17 @@ const DealsPage = () => {
                     <div className="w-12 h-12 rounded-xl bg-slate-800/50 flex items-center justify-center">
                       <Briefcase className="w-6 h-6 text-teal-400" />
                     </div>
-                    <Badge className={getStatusColor(deal.status)}>
-                      {deal.status}
+                    <Badge 
+                      style={{ backgroundColor: `${getPipelineStageColor(deal.pipeline_stage)}20`, color: getPipelineStageColor(deal.pipeline_stage) }}
+                    >
+                      {getPipelineStageLabel(deal.pipeline_stage)}
                     </Badge>
                   </div>
                   <h3 className="text-lg font-semibold text-white mb-2">{deal.name}</h3>
                   <div className="space-y-2 text-sm text-slate-400">
                     <p><span className="text-slate-500">Startup:</span> {deal.startup_name}</p>
                     <p><span className="text-slate-500">Fund:</span> {deal.fund_name}</p>
-                    <p><span className="text-slate-500">Stage:</span> <span className="capitalize">{deal.stage?.replace('_', ' ')}</span></p>
+                    <p><span className="text-slate-500">Investment Stage:</span> <span className="capitalize">{deal.stage?.replace('_', ' ')}</span></p>
                     {deal.amount && (
                       <p><span className="text-slate-500">Amount:</span> {deal.currency} {deal.amount.toLocaleString()}</p>
                     )}
@@ -3899,8 +4042,618 @@ const DealsPage = () => {
         funds={funds}
         startups={startups}
         people={people}
+        onCreated={() => { fetchDeals(); fetchAnalytics(); }}
+      />
+    </div>
+  );
+};
+
+// ============== DRAGGABLE DEAL CARD ==============
+const DraggableDealCard = ({ deal, entities }) => {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging
+  } = useSortable({ id: deal.deal_id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  const getPriorityColor = (priority) => {
+    switch(priority) {
+      case 'urgent': return 'bg-red-500';
+      case 'high': return 'bg-orange-500';
+      case 'medium': return 'bg-amber-500';
+      default: return 'bg-slate-500';
+    }
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="bg-slate-800/80 rounded-lg p-3 mb-2 cursor-grab active:cursor-grabbing border border-slate-700 hover:border-slate-600 transition-all group"
+      {...attributes}
+      {...listeners}
+    >
+      <div className="flex items-start gap-2">
+        <GripVertical className="w-4 h-4 text-slate-500 mt-0.5 opacity-0 group-hover:opacity-100 transition-opacity" />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 mb-1">
+            <div className={`w-2 h-2 rounded-full ${getPriorityColor(deal.priority)}`} />
+            <h4 className="text-sm font-medium text-white truncate">{deal.name}</h4>
+          </div>
+          <p className="text-xs text-slate-400 truncate">{deal.startup_name}</p>
+          {deal.amount && (
+            <p className="text-xs text-teal-400 mt-1">
+              {deal.currency} {(deal.amount / 1000).toFixed(0)}K
+            </p>
+          )}
+          {deal.team_members?.length > 0 && (
+            <div className="flex -space-x-1 mt-2">
+              {deal.team_members.slice(0, 3).map((memberId, j) => {
+                const member = entities.find(e => e.entity_id === memberId);
+                return member ? (
+                  <div key={j} className="w-5 h-5 rounded-full bg-slate-600 border border-slate-800 flex items-center justify-center">
+                    <span className="text-[8px] text-white">{member.name?.[0]}</span>
+                  </div>
+                ) : null;
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ============== PIPELINE COLUMN ==============
+const PipelineColumn = ({ stage, deals, entities, onDrop }) => {
+  const stageDeals = deals.filter(d => d.pipeline_stage === stage.id);
+  const totalValue = stageDeals.reduce((sum, d) => sum + (d.amount || 0), 0);
+
+  return (
+    <div className="flex-shrink-0 w-72">
+      <div 
+        className="rounded-t-lg p-3 mb-0"
+        style={{ backgroundColor: `${stage.color}20` }}
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-3 h-3 rounded-full" style={{ backgroundColor: stage.color }} />
+            <h3 className="text-sm font-semibold text-white">{stage.label}</h3>
+          </div>
+          <Badge variant="outline" className="text-xs border-slate-600 text-slate-400">
+            {stageDeals.length}
+          </Badge>
+        </div>
+        <p className="text-xs text-slate-400 mt-1">{stage.description}</p>
+        {totalValue > 0 && (
+          <p className="text-xs text-teal-400 mt-1">
+            ${(totalValue / 1000000).toFixed(1)}M pipeline
+          </p>
+        )}
+      </div>
+      <div className="bg-slate-900/50 rounded-b-lg p-2 min-h-[400px] max-h-[600px] overflow-y-auto border border-slate-800 border-t-0">
+        <SortableContext items={stageDeals.map(d => d.deal_id)} strategy={verticalListSortingStrategy}>
+          {stageDeals.map(deal => (
+            <DraggableDealCard key={deal.deal_id} deal={deal} entities={entities} />
+          ))}
+        </SortableContext>
+        {stageDeals.length === 0 && (
+          <div className="text-center py-8 text-slate-500 text-xs">
+            Drop deals here
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ============== DEAL PIPELINE PAGE (Kanban) ==============
+const DealPipelinePage = () => {
+  const navigate = useNavigate();
+  const [deals, setDeals] = useState([]);
+  const [entities, setEntities] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [activeId, setActiveId] = useState(null);
+  const [filterStage, setFilterStage] = useState('all');
+  const [showCreate, setShowCreate] = useState(false);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+
+  useEffect(() => {
+    fetchDeals();
+    fetchEntities();
+  }, []);
+
+  const fetchDeals = async () => {
+    try {
+      const response = await api.get('/deals');
+      setDeals(response.data);
+    } catch (error) {
+      toast.error('Failed to load deals');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchEntities = async () => {
+    try {
+      const response = await api.get('/entities');
+      setEntities(response.data);
+    } catch (error) {}
+  };
+
+  const handleDragStart = (event) => {
+    setActiveId(event.active.id);
+  };
+
+  const handleDragEnd = async (event) => {
+    const { active, over } = event;
+    setActiveId(null);
+
+    if (!over) return;
+
+    const draggedDeal = deals.find(d => d.deal_id === active.id);
+    if (!draggedDeal) return;
+
+    // Find the target stage from the over element
+    // Check if dropped on another deal card to find its stage
+    const overDeal = deals.find(d => d.deal_id === over.id);
+    let targetStage = overDeal?.pipeline_stage;
+
+    // If dropped on empty column area, we need different handling
+    if (!targetStage && over.id) {
+      // The over.id might be the stage id if using droppable
+      const stageMatch = PIPELINE_STAGES.find(s => s.id === over.id);
+      if (stageMatch) {
+        targetStage = stageMatch.id;
+      }
+    }
+
+    if (!targetStage || draggedDeal.pipeline_stage === targetStage) return;
+
+    // Optimistically update UI
+    setDeals(prev => prev.map(d => 
+      d.deal_id === active.id ? { ...d, pipeline_stage: targetStage } : d
+    ));
+
+    // Update backend
+    try {
+      await api.patch(`/deals/${active.id}/move?pipeline_stage=${targetStage}`);
+      toast.success(`Moved to ${PIPELINE_STAGES.find(s => s.id === targetStage)?.label}`);
+    } catch (error) {
+      toast.error('Failed to update deal stage');
+      fetchDeals(); // Revert on error
+    }
+  };
+
+  const handleDragOver = (event) => {
+    const { active, over } = event;
+    if (!over) return;
+
+    const activeStage = deals.find(d => d.deal_id === active.id)?.pipeline_stage;
+    const overDeal = deals.find(d => d.deal_id === over.id);
+    const overStage = overDeal?.pipeline_stage;
+
+    if (activeStage !== overStage && overStage) {
+      // Show visual feedback
+    }
+  };
+
+  const activeDeal = activeId ? deals.find(d => d.deal_id === activeId) : null;
+
+  const displayedStages = filterStage === 'all' 
+    ? PIPELINE_STAGES 
+    : PIPELINE_STAGES.filter(s => s.id === filterStage);
+
+  const funds = entities.filter(e => e.entity_type === 'fund');
+  const startups = entities.filter(e => e.entity_type === 'startup');
+  const people = entities.filter(e => ['investor', 'expert', 'director', 'adviser'].includes(e.entity_type));
+
+  return (
+    <div className="p-8" data-testid="deal-pipeline-page">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <div className="flex items-center gap-3 mb-2">
+            <Button 
+              variant="ghost" 
+              size="sm" 
+              onClick={() => navigate('/deals')}
+              className="text-slate-400 hover:text-white"
+            >
+              <ArrowRight className="w-4 h-4 mr-1 rotate-180" />
+              Back
+            </Button>
+          </div>
+          <h1 className="text-3xl font-bold text-white font-['Outfit'] flex items-center gap-3">
+            <Kanban className="w-8 h-8 text-teal-400" />
+            Deal Pipeline
+          </h1>
+          <p className="text-slate-400 mt-1">Drag and drop deals through your investment process</p>
+        </div>
+        <div className="flex gap-3">
+          <Select value={filterStage} onValueChange={setFilterStage}>
+            <SelectTrigger className="w-48 bg-slate-900/50 border-slate-700 text-white">
+              <SelectValue placeholder="All Stages" />
+            </SelectTrigger>
+            <SelectContent className="bg-slate-900 border-slate-700">
+              <SelectItem value="all" className="text-white">All Stages</SelectItem>
+              {PIPELINE_STAGES.map(stage => (
+                <SelectItem key={stage.id} value={stage.id} className="text-white">
+                  {stage.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button 
+            onClick={() => setShowCreate(true)}
+            className="bg-teal-500 hover:bg-teal-400 text-slate-950 rounded-full"
+          >
+            <Plus className="w-4 h-4 mr-2" />
+            New Deal
+          </Button>
+        </div>
+      </div>
+
+      {/* Kanban Board */}
+      {loading ? (
+        <div className="flex gap-4 overflow-x-auto pb-4">
+          {[1,2,3,4,5].map(i => (
+            <div key={i} className="flex-shrink-0 w-72">
+              <Skeleton className="h-12 bg-slate-800 rounded-t-lg mb-0" />
+              <Skeleton className="h-96 bg-slate-900 rounded-b-lg" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragStart={handleDragStart}
+          onDragEnd={handleDragEnd}
+          onDragOver={handleDragOver}
+        >
+          <div className="flex gap-4 overflow-x-auto pb-4">
+            {displayedStages.map(stage => (
+              <PipelineColumn
+                key={stage.id}
+                stage={stage}
+                deals={deals}
+                entities={entities}
+              />
+            ))}
+          </div>
+          <DragOverlay>
+            {activeDeal && (
+              <div className="bg-slate-800 rounded-lg p-3 border-2 border-teal-500 shadow-xl w-72">
+                <h4 className="text-sm font-medium text-white">{activeDeal.name}</h4>
+                <p className="text-xs text-slate-400">{activeDeal.startup_name}</p>
+              </div>
+            )}
+          </DragOverlay>
+        </DndContext>
+      )}
+
+      <CreateDealModal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        funds={funds}
+        startups={startups}
+        people={people}
         onCreated={fetchDeals}
       />
+    </div>
+  );
+};
+
+// ============== DEAL ANALYTICS PAGE ==============
+const DealAnalyticsPage = () => {
+  const navigate = useNavigate();
+  const [analytics, setAnalytics] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetchAnalytics();
+  }, []);
+
+  const fetchAnalytics = async () => {
+    try {
+      const response = await api.get('/deals/analytics/summary');
+      setAnalytics(response.data);
+    } catch (error) {
+      toast.error('Failed to load analytics');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="p-8">
+        <Skeleton className="h-12 w-64 bg-slate-800 mb-8" />
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+          {[1,2,3,4].map(i => <Skeleton key={i} className="h-32 bg-slate-800" />)}
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <Skeleton className="h-80 bg-slate-800" />
+          <Skeleton className="h-80 bg-slate-800" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!analytics) {
+    return (
+      <div className="p-8 text-center text-slate-500">
+        <BarChart3 className="w-16 h-16 mx-auto mb-4 opacity-30" />
+        <p>No analytics data available</p>
+      </div>
+    );
+  }
+
+  // Prepare chart data
+  const pipelineChartData = PIPELINE_STAGES.map(stage => ({
+    name: stage.label,
+    count: analytics.pipeline_distribution?.[stage.id]?.count || 0,
+    value: (analytics.pipeline_distribution?.[stage.id]?.total_amount || 0) / 1000000,
+    color: stage.color
+  }));
+
+  const investmentStageData = Object.entries(analytics.investment_stages || {}).map(([key, val]) => ({
+    name: key.replace('_', ' ').toUpperCase(),
+    count: val.count,
+    value: val.total_amount / 1000000
+  }));
+
+  const monthlyTrendData = analytics.monthly_trend || [];
+
+  const dealTypeData = Object.entries(analytics.deal_types || {}).map(([key, val], i) => ({
+    name: key.replace('_', ' '),
+    value: val.count,
+    color: CHART_COLORS[i % CHART_COLORS.length]
+  }));
+
+  return (
+    <div className="p-8" data-testid="deal-analytics-page">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-8">
+        <div>
+          <div className="flex items-center gap-3 mb-2">
+            <Button 
+              variant="ghost" 
+              size="sm" 
+              onClick={() => navigate('/deals')}
+              className="text-slate-400 hover:text-white"
+            >
+              <ArrowRight className="w-4 h-4 mr-1 rotate-180" />
+              Back
+            </Button>
+          </div>
+          <h1 className="text-3xl font-bold text-white font-['Outfit'] flex items-center gap-3">
+            <BarChart3 className="w-8 h-8 text-teal-400" />
+            Deal Analytics
+          </h1>
+          <p className="text-slate-400 mt-1">Investment trends, pipeline distribution, and fund performance</p>
+        </div>
+        <Button 
+          onClick={fetchAnalytics}
+          variant="outline"
+          className="border-slate-700 text-slate-300"
+        >
+          <RefreshCw className="w-4 h-4 mr-2" />
+          Refresh
+        </Button>
+      </div>
+
+      {/* Overview Stats */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardContent className="p-4 text-center">
+            <p className="text-3xl font-bold text-white">{analytics.overview?.total_deals || 0}</p>
+            <p className="text-xs text-slate-400">Total Deals</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardContent className="p-4 text-center">
+            <p className="text-3xl font-bold text-blue-400">{analytics.overview?.active_pipeline || 0}</p>
+            <p className="text-xs text-slate-400">In Pipeline</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardContent className="p-4 text-center">
+            <p className="text-3xl font-bold text-emerald-400">{analytics.overview?.completed_deals || 0}</p>
+            <p className="text-xs text-slate-400">Completed</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardContent className="p-4 text-center">
+            <p className="text-3xl font-bold text-red-400">{analytics.overview?.lost_deals || 0}</p>
+            <p className="text-xs text-slate-400">Lost</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardContent className="p-4 text-center">
+            <p className="text-3xl font-bold text-amber-400">
+              ${((analytics.overview?.total_pipeline_value || 0) / 1000000).toFixed(1)}M
+            </p>
+            <p className="text-xs text-slate-400">Pipeline Value</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardContent className="p-4 text-center">
+            <p className="text-3xl font-bold text-teal-400">
+              ${((analytics.overview?.total_invested || 0) / 1000000).toFixed(1)}M
+            </p>
+            <p className="text-xs text-slate-400">Total Invested</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Charts Row 1 */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        {/* Pipeline Distribution */}
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-white flex items-center gap-2">
+              <Kanban className="w-5 h-5 text-teal-400" />
+              Pipeline Distribution
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={300}>
+              <BarChart data={pipelineChartData} layout="vertical">
+                <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                <XAxis type="number" stroke="#94A3B8" fontSize={12} />
+                <YAxis dataKey="name" type="category" stroke="#94A3B8" fontSize={10} width={100} />
+                <Tooltip 
+                  contentStyle={{ backgroundColor: '#1E293B', border: '1px solid #334155', borderRadius: '8px' }}
+                  labelStyle={{ color: '#F8FAFC' }}
+                />
+                <Bar dataKey="count" fill="#14B8A6" radius={[0, 4, 4, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+
+        {/* Monthly Trend */}
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-white flex items-center gap-2">
+              <TrendingUp className="w-5 h-5 text-teal-400" />
+              Deal Activity (12 Months)
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={300}>
+              <LineChart data={monthlyTrendData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                <XAxis dataKey="month" stroke="#94A3B8" fontSize={10} />
+                <YAxis stroke="#94A3B8" fontSize={12} />
+                <Tooltip 
+                  contentStyle={{ backgroundColor: '#1E293B', border: '1px solid #334155', borderRadius: '8px' }}
+                  labelStyle={{ color: '#F8FAFC' }}
+                />
+                <Line type="monotone" dataKey="deals" stroke="#14B8A6" strokeWidth={2} dot={{ fill: '#14B8A6' }} />
+              </LineChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Charts Row 2 */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Investment Stage */}
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-white flex items-center gap-2">
+              <Target className="w-5 h-5 text-teal-400" />
+              By Investment Stage
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={250}>
+              <BarChart data={investmentStageData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                <XAxis dataKey="name" stroke="#94A3B8" fontSize={10} />
+                <YAxis stroke="#94A3B8" fontSize={12} />
+                <Tooltip 
+                  contentStyle={{ backgroundColor: '#1E293B', border: '1px solid #334155', borderRadius: '8px' }}
+                  labelStyle={{ color: '#F8FAFC' }}
+                />
+                <Bar dataKey="count" fill="#6366F1" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+
+        {/* Deal Types */}
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-white flex items-center gap-2">
+              <PieChartIcon className="w-5 h-5 text-teal-400" />
+              Deal Types
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={250}>
+              <PieChart>
+                <Pie
+                  data={dealTypeData}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={60}
+                  outerRadius={80}
+                  paddingAngle={5}
+                  dataKey="value"
+                >
+                  {dealTypeData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.color} />
+                  ))}
+                </Pie>
+                <Tooltip 
+                  contentStyle={{ backgroundColor: '#1E293B', border: '1px solid #334155', borderRadius: '8px' }}
+                  labelStyle={{ color: '#F8FAFC' }}
+                />
+                <Legend 
+                  wrapperStyle={{ fontSize: '12px', color: '#94A3B8' }}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+
+        {/* Fund Performance */}
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-white flex items-center gap-2">
+              <DollarSign className="w-5 h-5 text-teal-400" />
+              Fund Performance
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ScrollArea className="h-[250px]">
+              {analytics.fund_performance?.length > 0 ? (
+                <div className="space-y-3">
+                  {analytics.fund_performance.map((fund, i) => (
+                    <div key={i} className="p-3 bg-slate-800/50 rounded-lg">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-sm font-medium text-white">{fund.name}</span>
+                        <Badge className="bg-teal-500/20 text-teal-400">{fund.total_deals} deals</Badge>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        <div>
+                          <span className="text-slate-500">Invested:</span>
+                          <span className="text-white ml-1">${(fund.total_invested / 1000000).toFixed(1)}M</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500">Pipeline:</span>
+                          <span className="text-amber-400 ml-1">{fund.pipeline_deals}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-8 text-slate-500 text-sm">
+                  No fund data yet
+                </div>
+              )}
+            </ScrollArea>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 };
@@ -3912,6 +4665,8 @@ const CreateDealModal = ({ open, onClose, funds, startups, people, onCreated }) 
   const [startupId, setStartupId] = useState('');
   const [dealType, setDealType] = useState('investment');
   const [stage, setStage] = useState('seed');
+  const [pipelineStage, setPipelineStage] = useState('watchlist');
+  const [priority, setPriority] = useState('medium');
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState('NZD');
   const [equityPercentage, setEquityPercentage] = useState('');
@@ -3933,6 +4688,8 @@ const CreateDealModal = ({ open, onClose, funds, startups, people, onCreated }) 
         startup_id: startupId,
         deal_type: dealType,
         stage,
+        pipeline_stage: pipelineStage,
+        priority,
         amount: amount ? parseFloat(amount) : null,
         currency,
         equity_percentage: equityPercentage ? parseFloat(equityPercentage) : null,
@@ -3947,6 +4704,8 @@ const CreateDealModal = ({ open, onClose, funds, startups, people, onCreated }) 
       setEquityPercentage('');
       setNotes('');
       setTeamMembers([]);
+      setPipelineStage('watchlist');
+      setPriority('medium');
       onClose();
       onCreated();
     } catch (error) {
@@ -4028,7 +4787,7 @@ const CreateDealModal = ({ open, onClose, funds, startups, people, onCreated }) 
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm text-slate-400">Stage</label>
+              <label className="text-sm text-slate-400">Investment Stage</label>
               <Select value={stage} onValueChange={setStage}>
                 <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white">
                   <SelectValue />
@@ -4038,6 +4797,42 @@ const CreateDealModal = ({ open, onClose, funds, startups, people, onCreated }) 
                   <SelectItem value="seed" className="text-white">Seed</SelectItem>
                   <SelectItem value="series_a" className="text-white">Series A</SelectItem>
                   <SelectItem value="series_b" className="text-white">Series B</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Pipeline Stage</label>
+              <Select value={pipelineStage} onValueChange={setPipelineStage}>
+                <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="bg-slate-900 border-slate-700">
+                  {PIPELINE_STAGES.map(s => (
+                    <SelectItem key={s.id} value={s.id} className="text-white">
+                      <div className="flex items-center gap-2">
+                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: s.color }} />
+                        {s.label}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Priority</label>
+              <Select value={priority} onValueChange={setPriority}>
+                <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="bg-slate-900 border-slate-700">
+                  <SelectItem value="low" className="text-white">Low</SelectItem>
+                  <SelectItem value="medium" className="text-white">Medium</SelectItem>
+                  <SelectItem value="high" className="text-white">High</SelectItem>
+                  <SelectItem value="urgent" className="text-white">Urgent</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -4150,6 +4945,8 @@ const AppRouter = () => {
       <Route path="/funds" element={<ProtectedRoute><Layout><EntityListPage entityType="fund" title="Funds" icon={DollarSign} /></Layout></ProtectedRoute>} />
       <Route path="/funds/:id" element={<ProtectedRoute><Layout><EntityDetailPage /></Layout></ProtectedRoute>} />
       <Route path="/deals" element={<ProtectedRoute><Layout><DealsPage /></Layout></ProtectedRoute>} />
+      <Route path="/deals/pipeline" element={<ProtectedRoute><Layout><DealPipelinePage /></Layout></ProtectedRoute>} />
+      <Route path="/deals/analytics" element={<ProtectedRoute><Layout><DealAnalyticsPage /></Layout></ProtectedRoute>} />
       <Route path="/projects" element={<ProtectedRoute><Layout><EntityListPage entityType="project" title="Projects & Ideas" icon={Lightbulb} /></Layout></ProtectedRoute>} />
       <Route path="/projects/:id" element={<ProtectedRoute><Layout><EntityDetailPage /></Layout></ProtectedRoute>} />
       <Route path="/people" element={<ProtectedRoute><Layout><EntityListPage entityType="people" title="People" icon={Users} /></Layout></ProtectedRoute>} />

@@ -198,13 +198,27 @@ class AdminSettingsUpdate(BaseModel):
     auto_delete_enabled: Optional[bool] = None
 
 # Deal/Investment models
+# Pipeline stages for deal workflow
+PIPELINE_STAGES = [
+    "watchlist",        # Pre-screening / Watchlist
+    "screening",        # Currently being screened
+    "ready_for_screening",  # Ready for screening committee
+    "in_dd",            # In Due Diligence
+    "ready_for_ic",     # Ready for Investment Committee
+    "ic_approved",      # IC Approved
+    "in_completion",    # Deal in completion process
+    "post_completion",  # Deal completed and in portfolio
+    "lost"              # Lost / Declined
+]
+
 class DealBase(BaseModel):
     model_config = ConfigDict(extra="ignore")
     name: str
     fund_id: str  # The fund making the investment
     startup_id: str  # The startup receiving investment
     deal_type: str = "investment"  # investment, follow_on, exit, write_off
-    stage: str = "seed"  # pre_seed, seed, series_a, series_b, etc.
+    stage: str = "seed"  # Investment stage: pre_seed, seed, series_a, series_b, etc.
+    pipeline_stage: str = "watchlist"  # Pipeline workflow stage
     amount: Optional[float] = None
     currency: str = "NZD"
     equity_percentage: Optional[float] = None
@@ -212,9 +226,12 @@ class DealBase(BaseModel):
     status: str = "active"  # pipeline, active, closed, exited
     notes: Optional[str] = None
     team_members: List[str] = []  # entity_ids of people involved in the deal
+    priority: str = "medium"  # low, medium, high, urgent
 
 class Deal(DealBase):
     deal_id: str
+    startup_name: Optional[str] = None
+    fund_name: Optional[str] = None
     created_by: str
     created_at: datetime
     updated_at: datetime
@@ -226,12 +243,14 @@ class DealUpdate(BaseModel):
     name: Optional[str] = None
     deal_type: Optional[str] = None
     stage: Optional[str] = None
+    pipeline_stage: Optional[str] = None
     amount: Optional[float] = None
     equity_percentage: Optional[float] = None
     deal_date: Optional[datetime] = None
     status: Optional[str] = None
     notes: Optional[str] = None
     team_members: Optional[List[str]] = None
+    priority: Optional[str] = None
 
 # Weekly Digest models
 class DigestSubscription(BaseModel):
@@ -1599,6 +1618,7 @@ async def create_deal(deal: DealCreate, user: User = Depends(get_current_user)):
         "startup_name": startup["name"],
         "deal_type": deal.deal_type,
         "stage": deal.stage,
+        "pipeline_stage": deal.pipeline_stage,
         "amount": deal.amount,
         "currency": deal.currency,
         "equity_percentage": deal.equity_percentage,
@@ -1606,6 +1626,7 @@ async def create_deal(deal: DealCreate, user: User = Depends(get_current_user)):
         "status": deal.status,
         "notes": deal.notes,
         "team_members": deal.team_members,
+        "priority": deal.priority,
         "created_by": user.user_id,
         "created_at": now.isoformat(),
         "updated_at": now.isoformat()
@@ -1650,6 +1671,7 @@ async def get_deals(
     fund_id: Optional[str] = None,
     startup_id: Optional[str] = None,
     status: Optional[str] = None,
+    pipeline_stage: Optional[str] = None,
     user: User = Depends(get_current_user)
 ):
     """Get all deals with optional filtering"""
@@ -1660,6 +1682,8 @@ async def get_deals(
         query["startup_id"] = startup_id
     if status:
         query["status"] = status
+    if pipeline_stage:
+        query["pipeline_stage"] = pipeline_stage
     
     deals = await db.deals.find(query, {"_id": 0}).sort("created_at", -1).to_list(200)
     return [Deal(**d) for d in deals]
@@ -1699,6 +1723,121 @@ async def delete_deal(deal_id: str, user: User = Depends(get_current_user)):
     await db.connections.delete_many({"deal_id": deal_id})
     
     return {"message": "Deal deleted"}
+
+@api_router.patch("/deals/{deal_id}/move")
+async def move_deal_stage(deal_id: str, pipeline_stage: str, user: User = Depends(get_current_user)):
+    """Move a deal to a new pipeline stage (for Kanban drag-drop)"""
+    if pipeline_stage not in PIPELINE_STAGES:
+        raise HTTPException(status_code=400, detail=f"Invalid pipeline stage. Must be one of: {PIPELINE_STAGES}")
+    
+    now = datetime.now(timezone.utc).isoformat()
+    result = await db.deals.update_one(
+        {"deal_id": deal_id},
+        {"$set": {"pipeline_stage": pipeline_stage, "updated_at": now}}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Deal not found")
+    
+    deal = await db.deals.find_one({"deal_id": deal_id}, {"_id": 0})
+    return Deal(**deal)
+
+@api_router.get("/deals/analytics/summary")
+async def get_deals_analytics(user: User = Depends(get_current_user)):
+    """Get deal analytics and pipeline summary"""
+    
+    # Get all deals
+    deals = await db.deals.find({}, {"_id": 0}).to_list(500)
+    
+    # Pipeline stage distribution
+    pipeline_distribution = {}
+    for stage in PIPELINE_STAGES:
+        pipeline_distribution[stage] = {
+            "count": 0,
+            "total_amount": 0,
+            "deals": []
+        }
+    
+    for deal in deals:
+        stage = deal.get("pipeline_stage", "watchlist")
+        if stage in pipeline_distribution:
+            pipeline_distribution[stage]["count"] += 1
+            pipeline_distribution[stage]["total_amount"] += deal.get("amount", 0) or 0
+            pipeline_distribution[stage]["deals"].append(deal.get("deal_id"))
+    
+    # Investment stage breakdown
+    investment_stages = {}
+    for deal in deals:
+        stage = deal.get("stage", "unknown")
+        if stage not in investment_stages:
+            investment_stages[stage] = {"count": 0, "total_amount": 0}
+        investment_stages[stage]["count"] += 1
+        investment_stages[stage]["total_amount"] += deal.get("amount", 0) or 0
+    
+    # Fund performance
+    fund_stats = {}
+    for deal in deals:
+        fund_id = deal.get("fund_id")
+        fund_name = deal.get("fund_name", "Unknown")
+        if fund_id not in fund_stats:
+            fund_stats[fund_id] = {
+                "name": fund_name,
+                "total_deals": 0,
+                "total_invested": 0,
+                "active_deals": 0,
+                "pipeline_deals": 0
+            }
+        fund_stats[fund_id]["total_deals"] += 1
+        fund_stats[fund_id]["total_invested"] += deal.get("amount", 0) or 0
+        if deal.get("pipeline_stage") in ["post_completion", "ic_approved"]:
+            fund_stats[fund_id]["active_deals"] += 1
+        elif deal.get("pipeline_stage") not in ["lost", "post_completion"]:
+            fund_stats[fund_id]["pipeline_deals"] += 1
+    
+    # Deal type breakdown
+    deal_types = {}
+    for deal in deals:
+        dtype = deal.get("deal_type", "investment")
+        if dtype not in deal_types:
+            deal_types[dtype] = {"count": 0, "total_amount": 0}
+        deal_types[dtype]["count"] += 1
+        deal_types[dtype]["total_amount"] += deal.get("amount", 0) or 0
+    
+    # Monthly trend (last 12 months)
+    monthly_trend = []
+    now = datetime.now(timezone.utc)
+    for i in range(11, -1, -1):
+        month_start = (now - timedelta(days=30*i)).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        month_end = (month_start + timedelta(days=32)).replace(day=1)
+        
+        month_deals = [d for d in deals if d.get("created_at") and 
+                       month_start.isoformat() <= d.get("created_at", "") < month_end.isoformat()]
+        
+        monthly_trend.append({
+            "month": month_start.strftime("%b %Y"),
+            "deals": len(month_deals),
+            "amount": sum(d.get("amount", 0) or 0 for d in month_deals)
+        })
+    
+    # Overall stats
+    total_pipeline_value = sum(d.get("amount", 0) or 0 for d in deals if d.get("pipeline_stage") not in ["lost", "post_completion"])
+    total_invested = sum(d.get("amount", 0) or 0 for d in deals if d.get("pipeline_stage") == "post_completion")
+    
+    return {
+        "overview": {
+            "total_deals": len(deals),
+            "active_pipeline": len([d for d in deals if d.get("pipeline_stage") not in ["lost", "post_completion"]]),
+            "completed_deals": len([d for d in deals if d.get("pipeline_stage") == "post_completion"]),
+            "lost_deals": len([d for d in deals if d.get("pipeline_stage") == "lost"]),
+            "total_pipeline_value": total_pipeline_value,
+            "total_invested": total_invested
+        },
+        "pipeline_distribution": pipeline_distribution,
+        "investment_stages": investment_stages,
+        "fund_performance": list(fund_stats.values()),
+        "deal_types": deal_types,
+        "monthly_trend": monthly_trend,
+        "pipeline_stages": PIPELINE_STAGES
+    }
 
 # ============== WEEKLY DIGEST ==============
 
