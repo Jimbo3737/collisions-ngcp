@@ -38,7 +38,8 @@ import {
   SortAsc, SortDesc, CheckSquare, Square, Palette, ChevronDown, ArrowRight,
   Lightbulb, Bell, AlertTriangle, Star, Zap, RefreshCw, Target, CheckCircle2,
   MessageCircle, Video, StopCircle, Play, Pause, Save, Upload, Loader2,
-  Kanban, BarChart3, PieChart as PieChartIcon, GripVertical, MoveRight, XCircle
+  Kanban, BarChart3, PieChart as PieChartIcon, GripVertical, MoveRight, XCircle,
+  History, Download, User, Activity, Shield, Wallet, TrendingDown, Building
 } from "lucide-react";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
@@ -436,6 +437,7 @@ const Sidebar = () => {
     { icon: Users, label: 'People', path: '/people' },
     { icon: Network, label: 'Network', path: '/network' },
     { icon: Zap, label: 'AI Insights', path: '/insights' },
+    { icon: History, label: 'Audit Log', path: '/audit-log' },
   ];
 
   return (
@@ -2875,6 +2877,7 @@ const EntityDetailPage = () => {
   const [loading, setLoading] = useState(true);
   const [showConnectionModal, setShowConnectionModal] = useState(false);
   const [showDocumentModal, setShowDocumentModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
   const [generatingReview, setGeneratingReview] = useState(false);
 
   useEffect(() => {
@@ -2997,7 +3000,7 @@ const EntityDetailPage = () => {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="bg-slate-900 border-slate-800">
-              <DropdownMenuItem className="text-slate-300">
+              <DropdownMenuItem onClick={() => setShowEditModal(true)} className="text-slate-300">
                 <Edit className="w-4 h-4 mr-2" />
                 Edit
               </DropdownMenuItem>
@@ -3010,6 +3013,14 @@ const EntityDetailPage = () => {
           </DropdownMenu>
         </div>
       </div>
+
+      {/* Entity Edit Modal */}
+      <EntityEditModal 
+        entity={entity} 
+        open={showEditModal} 
+        onClose={() => setShowEditModal(false)} 
+        onSave={fetchEntityData}
+      />
 
       {/* Tags */}
       {entity.tags?.length > 0 && (
@@ -6279,6 +6290,876 @@ const DealScoringPage = () => {
   );
 };
 
+// ============== AUDIT LOG PAGE ==============
+const AuditLogPage = () => {
+  const [logs, setLogs] = useState([]);
+  const [stats, setStats] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [filters, setFilters] = useState({
+    resource_type: '',
+    action: '',
+    user_id: '',
+    start_date: '',
+    end_date: ''
+  });
+
+  useEffect(() => {
+    fetchLogs();
+    fetchStats();
+  }, [filters]);
+
+  const fetchLogs = async () => {
+    try {
+      const params = new URLSearchParams();
+      if (filters.resource_type) params.append('resource_type', filters.resource_type);
+      if (filters.action) params.append('action', filters.action);
+      if (filters.user_id) params.append('user_id', filters.user_id);
+      if (filters.start_date) params.append('start_date', filters.start_date);
+      if (filters.end_date) params.append('end_date', filters.end_date);
+      params.append('limit', '100');
+      
+      const response = await api.get(`/audit-logs?${params.toString()}`);
+      setLogs(response.data);
+    } catch (error) {
+      toast.error('Failed to load audit logs');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchStats = async () => {
+    try {
+      const response = await api.get('/audit-logs/stats');
+      setStats(response.data);
+    } catch (error) {
+      console.error('Failed to load stats');
+    }
+  };
+
+  const handleExport = async () => {
+    try {
+      const params = new URLSearchParams();
+      if (filters.start_date) params.append('start_date', filters.start_date);
+      if (filters.end_date) params.append('end_date', filters.end_date);
+      
+      const response = await api.get(`/audit-logs/export?${params.toString()}`);
+      const blob = new Blob([JSON.stringify(response.data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `audit-log-export-${new Date().toISOString().split('T')[0]}.json`;
+      a.click();
+      toast.success('Audit log exported');
+    } catch (error) {
+      toast.error('Failed to export');
+    }
+  };
+
+  const getActionBadge = (action) => {
+    const colors = {
+      create: 'bg-green-500/20 text-green-400',
+      update: 'bg-blue-500/20 text-blue-400',
+      delete: 'bg-red-500/20 text-red-400',
+      bulk_update: 'bg-purple-500/20 text-purple-400'
+    };
+    return colors[action] || 'bg-slate-500/20 text-slate-400';
+  };
+
+  const getResourceIcon = (type) => {
+    const icons = {
+      entity: Building2,
+      deal: DollarSign,
+      connection: Link2,
+      tag: Tag,
+      reminder: Bell,
+      meeting: Video,
+      document: FileText,
+      update: MessageCircle,
+      investment_round: Wallet,
+      company_metrics: BarChart3
+    };
+    return icons[type] || FileText;
+  };
+
+  const formatChanges = (changes) => {
+    if (!changes || Object.keys(changes).length === 0) return null;
+    if (changes.created) return <span className="text-green-400">Created new record</span>;
+    if (changes.deleted) return <span className="text-red-400">Record deleted</span>;
+    
+    return (
+      <div className="space-y-1 text-xs">
+        {Object.entries(changes).map(([field, change]) => (
+          <div key={field} className="flex items-center gap-2">
+            <span className="text-slate-500">{field}:</span>
+            <span className="text-red-400 line-through">{String(change.old || 'null')}</span>
+            <ArrowRight className="w-3 h-3 text-slate-500" />
+            <span className="text-green-400">{String(change.new || 'null')}</span>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  return (
+    <div className="p-8" data-testid="audit-log-page">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-3xl font-bold text-white font-['Outfit'] flex items-center gap-3">
+            <History className="w-8 h-8 text-teal-400" />
+            Audit Log
+          </h1>
+          <p className="text-slate-400 mt-1">Track all changes made in the CRM</p>
+        </div>
+        <Button onClick={handleExport} className="bg-teal-500 hover:bg-teal-400 text-slate-950">
+          <Download className="w-4 h-4 mr-2" />
+          Export
+        </Button>
+      </div>
+
+      {/* Stats Cards */}
+      {stats && (
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+          <Card className="bg-slate-900/50 border-slate-800">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-teal-500/10 flex items-center justify-center">
+                  <Activity className="w-5 h-5 text-teal-400" />
+                </div>
+                <div>
+                  <p className="text-sm text-slate-400">Total Changes</p>
+                  <p className="text-2xl font-bold text-white">{stats.total}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="bg-slate-900/50 border-slate-800">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-green-500/10 flex items-center justify-center">
+                  <Plus className="w-5 h-5 text-green-400" />
+                </div>
+                <div>
+                  <p className="text-sm text-slate-400">Creates</p>
+                  <p className="text-2xl font-bold text-white">{stats.by_action?.create || 0}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="bg-slate-900/50 border-slate-800">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-blue-500/10 flex items-center justify-center">
+                  <Edit className="w-5 h-5 text-blue-400" />
+                </div>
+                <div>
+                  <p className="text-sm text-slate-400">Updates</p>
+                  <p className="text-2xl font-bold text-white">{stats.by_action?.update || 0}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="bg-slate-900/50 border-slate-800">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-red-500/10 flex items-center justify-center">
+                  <Trash2 className="w-5 h-5 text-red-400" />
+                </div>
+                <div>
+                  <p className="text-sm text-slate-400">Deletes</p>
+                  <p className="text-2xl font-bold text-white">{stats.by_action?.delete || 0}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Filters */}
+      <Card className="bg-slate-900/50 border-slate-800 mb-6">
+        <CardContent className="p-4">
+          <div className="flex flex-wrap items-center gap-4">
+            <Select value={filters.resource_type} onValueChange={(v) => setFilters({...filters, resource_type: v})}>
+              <SelectTrigger className="w-40 bg-slate-800 border-slate-700 text-white">
+                <SelectValue placeholder="Resource Type" />
+              </SelectTrigger>
+              <SelectContent className="bg-slate-900 border-slate-700">
+                <SelectItem value="">All Types</SelectItem>
+                <SelectItem value="entity">Entity</SelectItem>
+                <SelectItem value="deal">Deal</SelectItem>
+                <SelectItem value="connection">Connection</SelectItem>
+                <SelectItem value="tag">Tag</SelectItem>
+                <SelectItem value="investment_round">Investment Round</SelectItem>
+                <SelectItem value="company_metrics">Company Metrics</SelectItem>
+              </SelectContent>
+            </Select>
+            
+            <Select value={filters.action} onValueChange={(v) => setFilters({...filters, action: v})}>
+              <SelectTrigger className="w-32 bg-slate-800 border-slate-700 text-white">
+                <SelectValue placeholder="Action" />
+              </SelectTrigger>
+              <SelectContent className="bg-slate-900 border-slate-700">
+                <SelectItem value="">All Actions</SelectItem>
+                <SelectItem value="create">Create</SelectItem>
+                <SelectItem value="update">Update</SelectItem>
+                <SelectItem value="delete">Delete</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Input
+              type="date"
+              value={filters.start_date}
+              onChange={(e) => setFilters({...filters, start_date: e.target.value})}
+              className="w-40 bg-slate-800 border-slate-700 text-white"
+              placeholder="Start Date"
+            />
+            <Input
+              type="date"
+              value={filters.end_date}
+              onChange={(e) => setFilters({...filters, end_date: e.target.value})}
+              className="w-40 bg-slate-800 border-slate-700 text-white"
+              placeholder="End Date"
+            />
+
+            <Button 
+              variant="outline" 
+              className="border-slate-700 text-slate-300"
+              onClick={() => setFilters({ resource_type: '', action: '', user_id: '', start_date: '', end_date: '' })}
+            >
+              Clear Filters
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Logs Table */}
+      <Card className="bg-slate-900/50 border-slate-800">
+        <CardContent className="p-0">
+          {loading ? (
+            <div className="p-8 space-y-4">
+              {[1,2,3,4,5].map(i => <Skeleton key={i} className="h-16 bg-slate-800" />)}
+            </div>
+          ) : logs.length > 0 ? (
+            <div className="divide-y divide-slate-800">
+              {logs.map((log) => {
+                const Icon = getResourceIcon(log.resource_type);
+                return (
+                  <div key={log.log_id} className="p-4 hover:bg-slate-800/50 transition-colors">
+                    <div className="flex items-start gap-4">
+                      <div className="w-10 h-10 rounded-lg bg-slate-800 flex items-center justify-center flex-shrink-0">
+                        <Icon className="w-5 h-5 text-slate-400" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          <Badge className={getActionBadge(log.action)}>{log.action}</Badge>
+                          <span className="text-white font-medium">{log.resource_type}</span>
+                          {log.resource_name && (
+                            <span className="text-slate-400">• {log.resource_name}</span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-4 text-sm text-slate-500 mb-2">
+                          <span className="flex items-center gap-1">
+                            <User className="w-3 h-3" />
+                            {log.user_name}
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            {new Date(log.created_at).toLocaleString()}
+                          </span>
+                        </div>
+                        {formatChanges(log.changes)}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="p-8 text-center text-slate-500">
+              <History className="w-12 h-12 mx-auto mb-4 opacity-50" />
+              <p>No audit logs found</p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
+// ============== ENTITY EDIT MODAL ==============
+const EntityEditModal = ({ entity, open, onClose, onSave }) => {
+  const [formData, setFormData] = useState({});
+  const [investmentRounds, setInvestmentRounds] = useState([]);
+  const [metrics, setMetrics] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState('details');
+
+  useEffect(() => {
+    if (entity) {
+      setFormData({
+        name: entity.name || '',
+        description: entity.description || '',
+        tier: entity.tier || 3,
+        status: entity.status || 'active',
+        relationship_strength: entity.relationship_strength || 3,
+        current_value: entity.current_value || '',
+        total_invested: entity.total_invested || '',
+        investment_thesis: entity.investment_thesis || '',
+        key_risks: entity.key_risks || '',
+        next_steps: entity.next_steps || ''
+      });
+      fetchInvestmentData();
+    }
+  }, [entity]);
+
+  const fetchInvestmentData = async () => {
+    if (!entity) return;
+    try {
+      const [roundsRes, metricsRes] = await Promise.all([
+        api.get(`/investment-rounds?entity_id=${entity.entity_id}`),
+        api.get(`/company-metrics?entity_id=${entity.entity_id}`)
+      ]);
+      setInvestmentRounds(roundsRes.data);
+      setMetrics(metricsRes.data);
+    } catch (error) {
+      console.error('Failed to fetch investment data');
+    }
+  };
+
+  const handleSubmit = async () => {
+    setLoading(true);
+    try {
+      await api.patch(`/entities/${entity.entity_id}`, {
+        ...formData,
+        current_value: formData.current_value ? parseFloat(formData.current_value) : null,
+        total_invested: formData.total_invested ? parseFloat(formData.total_invested) : null
+      });
+      toast.success('Entity updated');
+      onSave();
+      onClose();
+    } catch (error) {
+      toast.error('Failed to update entity');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const [newRound, setNewRound] = useState({
+    round_name: '',
+    round_date: '',
+    amount_raised: '',
+    pre_money_valuation: '',
+    post_money_valuation: '',
+    our_investment: '',
+    our_equity_percentage: '',
+    board_seat: false,
+    notes: ''
+  });
+
+  const handleAddRound = async () => {
+    if (!newRound.round_name) return toast.error('Round name is required');
+    try {
+      await api.post('/investment-rounds', {
+        entity_id: entity.entity_id,
+        ...newRound,
+        round_date: newRound.round_date || null,
+        amount_raised: newRound.amount_raised ? parseFloat(newRound.amount_raised) : null,
+        pre_money_valuation: newRound.pre_money_valuation ? parseFloat(newRound.pre_money_valuation) : null,
+        post_money_valuation: newRound.post_money_valuation ? parseFloat(newRound.post_money_valuation) : null,
+        our_investment: newRound.our_investment ? parseFloat(newRound.our_investment) : null,
+        our_equity_percentage: newRound.our_equity_percentage ? parseFloat(newRound.our_equity_percentage) : null
+      });
+      toast.success('Investment round added');
+      setNewRound({ round_name: '', round_date: '', amount_raised: '', pre_money_valuation: '', post_money_valuation: '', our_investment: '', our_equity_percentage: '', board_seat: false, notes: '' });
+      fetchInvestmentData();
+    } catch (error) {
+      toast.error('Failed to add round');
+    }
+  };
+
+  const [newMetrics, setNewMetrics] = useState({
+    revenue: '',
+    arr: '',
+    mrr: '',
+    burn_rate: '',
+    runway_months: '',
+    team_size: '',
+    current_valuation: '',
+    notes: ''
+  });
+
+  const handleAddMetrics = async () => {
+    try {
+      await api.post('/company-metrics', {
+        entity_id: entity.entity_id,
+        ...newMetrics,
+        revenue: newMetrics.revenue ? parseFloat(newMetrics.revenue) : null,
+        arr: newMetrics.arr ? parseFloat(newMetrics.arr) : null,
+        mrr: newMetrics.mrr ? parseFloat(newMetrics.mrr) : null,
+        burn_rate: newMetrics.burn_rate ? parseFloat(newMetrics.burn_rate) : null,
+        runway_months: newMetrics.runway_months ? parseInt(newMetrics.runway_months) : null,
+        team_size: newMetrics.team_size ? parseInt(newMetrics.team_size) : null,
+        current_valuation: newMetrics.current_valuation ? parseFloat(newMetrics.current_valuation) : null
+      });
+      toast.success('Metrics snapshot added');
+      setNewMetrics({ revenue: '', arr: '', mrr: '', burn_rate: '', runway_months: '', team_size: '', current_valuation: '', notes: '' });
+      fetchInvestmentData();
+    } catch (error) {
+      toast.error('Failed to add metrics');
+    }
+  };
+
+  const handleDeleteRound = async (roundId) => {
+    if (!window.confirm('Delete this investment round?')) return;
+    try {
+      await api.delete(`/investment-rounds/${roundId}`);
+      toast.success('Round deleted');
+      fetchInvestmentData();
+    } catch (error) {
+      toast.error('Failed to delete round');
+    }
+  };
+
+  const formatCurrency = (value) => {
+    if (!value) return '-';
+    return new Intl.NumberFormat('en-NZ', { style: 'currency', currency: 'NZD', maximumFractionDigits: 0 }).format(value);
+  };
+
+  if (!entity) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto bg-slate-900 border-slate-800">
+        <DialogHeader>
+          <DialogTitle className="text-white flex items-center gap-2">
+            <Edit className="w-5 h-5 text-teal-400" />
+            Edit {entity.name}
+          </DialogTitle>
+          <DialogDescription className="text-slate-400">
+            Update entity details, investment rounds, and company metrics
+          </DialogDescription>
+        </DialogHeader>
+
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-4">
+          <TabsList className="bg-slate-800 border border-slate-700">
+            <TabsTrigger value="details" className="data-[state=active]:bg-teal-500/10 data-[state=active]:text-teal-400">
+              Details
+            </TabsTrigger>
+            <TabsTrigger value="rounds" className="data-[state=active]:bg-teal-500/10 data-[state=active]:text-teal-400">
+              Investment Rounds
+            </TabsTrigger>
+            <TabsTrigger value="metrics" className="data-[state=active]:bg-teal-500/10 data-[state=active]:text-teal-400">
+              Company Metrics
+            </TabsTrigger>
+          </TabsList>
+
+          {/* Details Tab */}
+          <TabsContent value="details" className="space-y-4 mt-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-sm text-slate-400 mb-1 block">Name</label>
+                <Input
+                  value={formData.name}
+                  onChange={(e) => setFormData({...formData, name: e.target.value})}
+                  className="bg-slate-800 border-slate-700 text-white"
+                />
+              </div>
+              <div>
+                <label className="text-sm text-slate-400 mb-1 block">Status</label>
+                <Select value={formData.status} onValueChange={(v) => setFormData({...formData, status: v})}>
+                  <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="bg-slate-900 border-slate-700">
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
+                    <SelectItem value="pipeline">Pipeline</SelectItem>
+                    <SelectItem value="archived">Archived</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-sm text-slate-400 mb-1 block">Description</label>
+              <Textarea
+                value={formData.description}
+                onChange={(e) => setFormData({...formData, description: e.target.value})}
+                className="bg-slate-800 border-slate-700 text-white"
+                rows={3}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-sm text-slate-400 mb-1 block">Priority Tier (1-5)</label>
+                <Select value={String(formData.tier)} onValueChange={(v) => setFormData({...formData, tier: parseInt(v)})}>
+                  <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="bg-slate-900 border-slate-700">
+                    {[1,2,3,4,5].map(t => (
+                      <SelectItem key={t} value={String(t)}>Tier {t}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="text-sm text-slate-400 mb-1 block">Relationship Strength (1-5)</label>
+                <Select value={String(formData.relationship_strength)} onValueChange={(v) => setFormData({...formData, relationship_strength: parseInt(v)})}>
+                  <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="bg-slate-900 border-slate-700">
+                    {[1,2,3,4,5].map(s => (
+                      <SelectItem key={s} value={String(s)}>{s} - {['Weak', 'Below Avg', 'Average', 'Good', 'Strong'][s-1]}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <Separator className="bg-slate-700" />
+            <h4 className="text-white font-medium">Investment Details</h4>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-sm text-slate-400 mb-1 block">Current Valuation (NZD)</label>
+                <Input
+                  type="number"
+                  value={formData.current_value}
+                  onChange={(e) => setFormData({...formData, current_value: e.target.value})}
+                  className="bg-slate-800 border-slate-700 text-white"
+                  placeholder="e.g., 10000000"
+                />
+              </div>
+              <div>
+                <label className="text-sm text-slate-400 mb-1 block">Total Invested (NZD)</label>
+                <Input
+                  type="number"
+                  value={formData.total_invested}
+                  onChange={(e) => setFormData({...formData, total_invested: e.target.value})}
+                  className="bg-slate-800 border-slate-700 text-white"
+                  placeholder="e.g., 500000"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-sm text-slate-400 mb-1 block">Investment Thesis</label>
+              <Textarea
+                value={formData.investment_thesis}
+                onChange={(e) => setFormData({...formData, investment_thesis: e.target.value})}
+                className="bg-slate-800 border-slate-700 text-white"
+                rows={2}
+                placeholder="Why we invested..."
+              />
+            </div>
+
+            <div>
+              <label className="text-sm text-slate-400 mb-1 block">Key Risks</label>
+              <Textarea
+                value={formData.key_risks}
+                onChange={(e) => setFormData({...formData, key_risks: e.target.value})}
+                className="bg-slate-800 border-slate-700 text-white"
+                rows={2}
+                placeholder="Main risks to consider..."
+              />
+            </div>
+
+            <div>
+              <label className="text-sm text-slate-400 mb-1 block">Next Steps</label>
+              <Textarea
+                value={formData.next_steps}
+                onChange={(e) => setFormData({...formData, next_steps: e.target.value})}
+                className="bg-slate-800 border-slate-700 text-white"
+                rows={2}
+                placeholder="Action items..."
+              />
+            </div>
+          </TabsContent>
+
+          {/* Investment Rounds Tab */}
+          <TabsContent value="rounds" className="space-y-4 mt-4">
+            <Card className="bg-slate-800/50 border-slate-700">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-white text-sm">Add Investment Round</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="text-xs text-slate-400">Round Name*</label>
+                    <Select value={newRound.round_name} onValueChange={(v) => setNewRound({...newRound, round_name: v})}>
+                      <SelectTrigger className="bg-slate-900 border-slate-700 text-white text-sm">
+                        <SelectValue placeholder="Select round" />
+                      </SelectTrigger>
+                      <SelectContent className="bg-slate-900 border-slate-700">
+                        {['Pre-Seed', 'Seed', 'Series A', 'Series B', 'Series C', 'Bridge', 'Other'].map(r => (
+                          <SelectItem key={r} value={r}>{r}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400">Round Date</label>
+                    <Input
+                      type="date"
+                      value={newRound.round_date}
+                      onChange={(e) => setNewRound({...newRound, round_date: e.target.value})}
+                      className="bg-slate-900 border-slate-700 text-white text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400">Amount Raised</label>
+                    <Input
+                      type="number"
+                      value={newRound.amount_raised}
+                      onChange={(e) => setNewRound({...newRound, amount_raised: e.target.value})}
+                      className="bg-slate-900 border-slate-700 text-white text-sm"
+                      placeholder="NZD"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="text-xs text-slate-400">Pre-Money Valuation</label>
+                    <Input
+                      type="number"
+                      value={newRound.pre_money_valuation}
+                      onChange={(e) => setNewRound({...newRound, pre_money_valuation: e.target.value})}
+                      className="bg-slate-900 border-slate-700 text-white text-sm"
+                      placeholder="NZD"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400">Post-Money Valuation</label>
+                    <Input
+                      type="number"
+                      value={newRound.post_money_valuation}
+                      onChange={(e) => setNewRound({...newRound, post_money_valuation: e.target.value})}
+                      className="bg-slate-900 border-slate-700 text-white text-sm"
+                      placeholder="NZD"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400">Our Investment</label>
+                    <Input
+                      type="number"
+                      value={newRound.our_investment}
+                      onChange={(e) => setNewRound({...newRound, our_investment: e.target.value})}
+                      className="bg-slate-900 border-slate-700 text-white text-sm"
+                      placeholder="NZD"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-3 items-end">
+                  <div>
+                    <label className="text-xs text-slate-400">Our Equity %</label>
+                    <Input
+                      type="number"
+                      value={newRound.our_equity_percentage}
+                      onChange={(e) => setNewRound({...newRound, our_equity_percentage: e.target.value})}
+                      className="bg-slate-900 border-slate-700 text-white text-sm"
+                      placeholder="%"
+                      step="0.1"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      checked={newRound.board_seat}
+                      onCheckedChange={(c) => setNewRound({...newRound, board_seat: c})}
+                      className="border-slate-600"
+                    />
+                    <label className="text-xs text-slate-400">Board Seat</label>
+                  </div>
+                  <Button onClick={handleAddRound} className="bg-teal-500 hover:bg-teal-400 text-slate-950 text-sm">
+                    <Plus className="w-4 h-4 mr-1" /> Add Round
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Existing Rounds */}
+            <div className="space-y-2">
+              <h4 className="text-white font-medium">Investment History</h4>
+              {investmentRounds.length > 0 ? investmentRounds.map(round => (
+                <Card key={round.round_id} className="bg-slate-800/50 border-slate-700">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <Badge className="bg-teal-500/20 text-teal-400">{round.round_name}</Badge>
+                          {round.round_date && (
+                            <span className="text-xs text-slate-500">{new Date(round.round_date).toLocaleDateString()}</span>
+                          )}
+                          {round.board_seat && <Badge variant="outline" className="border-green-500/50 text-green-400 text-xs">Board Seat</Badge>}
+                        </div>
+                        <div className="grid grid-cols-4 gap-4 mt-2 text-sm">
+                          <div>
+                            <span className="text-slate-500">Raised:</span>
+                            <span className="text-white ml-1">{formatCurrency(round.amount_raised)}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-500">Pre:</span>
+                            <span className="text-white ml-1">{formatCurrency(round.pre_money_valuation)}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-500">Our $:</span>
+                            <span className="text-green-400 ml-1">{formatCurrency(round.our_investment)}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-500">Equity:</span>
+                            <span className="text-white ml-1">{round.our_equity_percentage ? `${round.our_equity_percentage}%` : '-'}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <Button variant="ghost" size="sm" onClick={() => handleDeleteRound(round.round_id)} className="text-red-400 hover:text-red-300">
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              )) : (
+                <p className="text-slate-500 text-sm text-center py-4">No investment rounds recorded</p>
+              )}
+            </div>
+          </TabsContent>
+
+          {/* Company Metrics Tab */}
+          <TabsContent value="metrics" className="space-y-4 mt-4">
+            <Card className="bg-slate-800/50 border-slate-700">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-white text-sm">Add Metrics Snapshot</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="grid grid-cols-4 gap-3">
+                  <div>
+                    <label className="text-xs text-slate-400">Revenue</label>
+                    <Input
+                      type="number"
+                      value={newMetrics.revenue}
+                      onChange={(e) => setNewMetrics({...newMetrics, revenue: e.target.value})}
+                      className="bg-slate-900 border-slate-700 text-white text-sm"
+                      placeholder="NZD"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400">ARR</label>
+                    <Input
+                      type="number"
+                      value={newMetrics.arr}
+                      onChange={(e) => setNewMetrics({...newMetrics, arr: e.target.value})}
+                      className="bg-slate-900 border-slate-700 text-white text-sm"
+                      placeholder="NZD"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400">MRR</label>
+                    <Input
+                      type="number"
+                      value={newMetrics.mrr}
+                      onChange={(e) => setNewMetrics({...newMetrics, mrr: e.target.value})}
+                      className="bg-slate-900 border-slate-700 text-white text-sm"
+                      placeholder="NZD"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400">Burn Rate</label>
+                    <Input
+                      type="number"
+                      value={newMetrics.burn_rate}
+                      onChange={(e) => setNewMetrics({...newMetrics, burn_rate: e.target.value})}
+                      className="bg-slate-900 border-slate-700 text-white text-sm"
+                      placeholder="NZD/mo"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-4 gap-3 items-end">
+                  <div>
+                    <label className="text-xs text-slate-400">Runway (months)</label>
+                    <Input
+                      type="number"
+                      value={newMetrics.runway_months}
+                      onChange={(e) => setNewMetrics({...newMetrics, runway_months: e.target.value})}
+                      className="bg-slate-900 border-slate-700 text-white text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400">Team Size</label>
+                    <Input
+                      type="number"
+                      value={newMetrics.team_size}
+                      onChange={(e) => setNewMetrics({...newMetrics, team_size: e.target.value})}
+                      className="bg-slate-900 border-slate-700 text-white text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400">Current Valuation</label>
+                    <Input
+                      type="number"
+                      value={newMetrics.current_valuation}
+                      onChange={(e) => setNewMetrics({...newMetrics, current_valuation: e.target.value})}
+                      className="bg-slate-900 border-slate-700 text-white text-sm"
+                      placeholder="NZD"
+                    />
+                  </div>
+                  <Button onClick={handleAddMetrics} className="bg-teal-500 hover:bg-teal-400 text-slate-950 text-sm">
+                    <Plus className="w-4 h-4 mr-1" /> Add Snapshot
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Existing Metrics */}
+            <div className="space-y-2">
+              <h4 className="text-white font-medium">Metrics History</h4>
+              {metrics.length > 0 ? metrics.map(m => (
+                <Card key={m.metrics_id} className="bg-slate-800/50 border-slate-700">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-sm text-slate-400">{new Date(m.as_of_date).toLocaleDateString()}</span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-4 text-sm">
+                      <div>
+                        <span className="text-slate-500">Revenue:</span>
+                        <span className="text-white ml-1">{formatCurrency(m.revenue)}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">ARR:</span>
+                        <span className="text-green-400 ml-1">{formatCurrency(m.arr)}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">Burn:</span>
+                        <span className="text-red-400 ml-1">{formatCurrency(m.burn_rate)}/mo</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">Team:</span>
+                        <span className="text-white ml-1">{m.team_size || '-'}</span>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              )) : (
+                <p className="text-slate-500 text-sm text-center py-4">No metrics recorded</p>
+              )}
+            </div>
+          </TabsContent>
+        </Tabs>
+
+        <DialogFooter className="mt-6">
+          <Button variant="outline" onClick={onClose} className="border-slate-700 text-slate-300">
+            Cancel
+          </Button>
+          <Button onClick={handleSubmit} disabled={loading} className="bg-teal-500 hover:bg-teal-400 text-slate-950">
+            {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+            Save Changes
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
 // ============== APP ROUTER ==============
 // ============== BENCHMARKING PAGE ==============
 const BenchmarkingPage = () => {
@@ -6849,6 +7730,7 @@ const AppRouter = () => {
       <Route path="/market-deals" element={<ProtectedRoute><Layout><MarketDealsPage /></Layout></ProtectedRoute>} />
       <Route path="/benchmarking" element={<ProtectedRoute><Layout><BenchmarkingPage /></Layout></ProtectedRoute>} />
       <Route path="/reports" element={<ProtectedRoute><Layout><ScheduledReportsPage /></Layout></ProtectedRoute>} />
+      <Route path="/audit-log" element={<ProtectedRoute><Layout><AuditLogPage /></Layout></ProtectedRoute>} />
       <Route path="/projects" element={<ProtectedRoute><Layout><EntityListPage entityType="project" title="Projects & Ideas" icon={Lightbulb} /></Layout></ProtectedRoute>} />
       <Route path="/projects/:id" element={<ProtectedRoute><Layout><EntityDetailPage /></Layout></ProtectedRoute>} />
       <Route path="/people" element={<ProtectedRoute><Layout><EntityListPage entityType="people" title="People" icon={Users} /></Layout></ProtectedRoute>} />

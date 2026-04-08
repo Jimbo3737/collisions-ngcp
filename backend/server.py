@@ -517,6 +517,121 @@ class MarketDealUpdate(BaseModel):
     notes: Optional[str] = None
     is_portfolio: Optional[bool] = None
 
+# ============== AUDIT LOG MODELS ==============
+
+class AuditLogEntry(BaseModel):
+    """Audit log entry for tracking all CRM changes"""
+    log_id: str
+    action: str  # create, update, delete, bulk_update, import, export
+    resource_type: str  # entity, deal, connection, tag, reminder, meeting, document, update
+    resource_id: str
+    resource_name: Optional[str] = None
+    user_id: str
+    user_name: str
+    user_email: str
+    changes: Dict[str, Any] = {}  # {field: {old: value, new: value}}
+    metadata: Dict[str, Any] = {}  # Additional context (IP, user agent, etc.)
+    created_at: datetime
+
+class AuditLogFilter(BaseModel):
+    user_id: Optional[str] = None
+    resource_type: Optional[str] = None
+    action: Optional[str] = None
+    resource_id: Optional[str] = None
+    start_date: Optional[datetime] = None
+    end_date: Optional[datetime] = None
+    limit: int = 100
+    skip: int = 0
+
+# ============== INVESTMENT DETAILS MODELS ==============
+
+class InvestmentRound(BaseModel):
+    """Investment round details for a startup"""
+    round_id: str
+    entity_id: str  # startup entity id
+    round_name: str  # Seed, Series A, Series B, etc.
+    round_date: Optional[datetime] = None
+    amount_raised: Optional[float] = None
+    pre_money_valuation: Optional[float] = None
+    post_money_valuation: Optional[float] = None
+    lead_investors: List[str] = []
+    our_investment: Optional[float] = None
+    our_equity_percentage: Optional[float] = None
+    board_seat: bool = False
+    notes: Optional[str] = None
+    created_by: str
+    created_at: datetime
+
+class InvestmentRoundCreate(BaseModel):
+    entity_id: str
+    round_name: str
+    round_date: Optional[datetime] = None
+    amount_raised: Optional[float] = None
+    pre_money_valuation: Optional[float] = None
+    post_money_valuation: Optional[float] = None
+    lead_investors: List[str] = []
+    our_investment: Optional[float] = None
+    our_equity_percentage: Optional[float] = None
+    board_seat: bool = False
+    notes: Optional[str] = None
+
+class InvestmentRoundUpdate(BaseModel):
+    round_name: Optional[str] = None
+    round_date: Optional[datetime] = None
+    amount_raised: Optional[float] = None
+    pre_money_valuation: Optional[float] = None
+    post_money_valuation: Optional[float] = None
+    lead_investors: Optional[List[str]] = None
+    our_investment: Optional[float] = None
+    our_equity_percentage: Optional[float] = None
+    board_seat: Optional[bool] = None
+    notes: Optional[str] = None
+
+class CompanyMetrics(BaseModel):
+    """Current metrics for a startup/fund"""
+    metrics_id: str
+    entity_id: str
+    as_of_date: datetime
+    revenue: Optional[float] = None
+    arr: Optional[float] = None  # Annual Recurring Revenue
+    mrr: Optional[float] = None  # Monthly Recurring Revenue
+    burn_rate: Optional[float] = None
+    runway_months: Optional[int] = None
+    team_size: Optional[int] = None
+    current_valuation: Optional[float] = None
+    total_raised: Optional[float] = None
+    key_metrics: Dict[str, Any] = {}  # Custom metrics
+    notes: Optional[str] = None
+    created_by: str
+    created_at: datetime
+
+class CompanyMetricsCreate(BaseModel):
+    entity_id: str
+    as_of_date: Optional[datetime] = None
+    revenue: Optional[float] = None
+    arr: Optional[float] = None
+    mrr: Optional[float] = None
+    burn_rate: Optional[float] = None
+    runway_months: Optional[int] = None
+    team_size: Optional[int] = None
+    current_valuation: Optional[float] = None
+    total_raised: Optional[float] = None
+    key_metrics: Dict[str, Any] = {}
+    notes: Optional[str] = None
+
+class CompanyMetricsUpdate(BaseModel):
+    as_of_date: Optional[datetime] = None
+    revenue: Optional[float] = None
+    arr: Optional[float] = None
+    mrr: Optional[float] = None
+    burn_rate: Optional[float] = None
+    runway_months: Optional[int] = None
+    team_size: Optional[int] = None
+    current_valuation: Optional[float] = None
+    total_raised: Optional[float] = None
+    key_metrics: Optional[Dict[str, Any]] = None
+    notes: Optional[str] = None
+
 # ============== GLOBAL SEARCH MODELS ==============
 
 class SearchQuery(BaseModel):
@@ -613,6 +728,53 @@ async def get_current_user(request: Request) -> User:
         raise HTTPException(status_code=401, detail="User not found")
     
     return User(**user_doc)
+
+# ============== AUDIT LOG HELPER ==============
+
+async def create_audit_log(
+    user: User,
+    action: str,
+    resource_type: str,
+    resource_id: str,
+    resource_name: str = None,
+    changes: Dict[str, Any] = None,
+    metadata: Dict[str, Any] = None
+):
+    """Create an audit log entry for any CRM change"""
+    log_entry = {
+        "log_id": str(uuid.uuid4()),
+        "action": action,
+        "resource_type": resource_type,
+        "resource_id": resource_id,
+        "resource_name": resource_name or "",
+        "user_id": user.user_id,
+        "user_name": user.name,
+        "user_email": user.email,
+        "changes": changes or {},
+        "metadata": metadata or {},
+        "created_at": datetime.now(timezone.utc)
+    }
+    await db.audit_logs.insert_one(log_entry)
+    return log_entry
+
+def compute_changes(old_doc: Dict, new_doc: Dict, fields_to_track: List[str] = None) -> Dict[str, Any]:
+    """Compute what changed between old and new document"""
+    changes = {}
+    if not old_doc:
+        return {"created": new_doc}
+    
+    # Default to all keys if not specified
+    if fields_to_track is None:
+        fields_to_track = list(set(list(old_doc.keys()) + list(new_doc.keys())))
+    
+    for field in fields_to_track:
+        if field in ['_id', 'created_at', 'updated_at', 'created_by']:
+            continue
+        old_val = old_doc.get(field)
+        new_val = new_doc.get(field)
+        if old_val != new_val:
+            changes[field] = {"old": old_val, "new": new_val}
+    return changes
 
 # ============== AUTH ENDPOINTS ==============
 
@@ -727,6 +889,17 @@ async def create_entity(entity: EntityCreate, user: User = Depends(get_current_u
     }
     await db.entities.insert_one(entity_doc)
     entity_doc.pop("_id", None)
+    
+    # Create audit log
+    await create_audit_log(
+        user=user,
+        action="create",
+        resource_type="entity",
+        resource_id=entity_id,
+        resource_name=entity.name,
+        changes={"created": {"name": entity.name, "entity_type": entity.entity_type}}
+    )
+    
     return Entity(**entity_doc)
 
 @api_router.get("/entities", response_model=List[Entity])
@@ -795,6 +968,11 @@ async def get_entity(entity_id: str, user: User = Depends(get_current_user)):
 @api_router.patch("/entities/{entity_id}", response_model=Entity)
 async def update_entity(entity_id: str, entity_update: EntityUpdate, user: User = Depends(get_current_user)):
     """Update an entity"""
+    # Get existing entity for audit log
+    existing = await db.entities.find_one({"entity_id": entity_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Entity not found")
+    
     update_data = {k: v for k, v in entity_update.model_dump().items() if v is not None}
     update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
     
@@ -802,8 +980,18 @@ async def update_entity(entity_id: str, entity_update: EntityUpdate, user: User 
         {"entity_id": entity_id},
         {"$set": update_data}
     )
-    if result.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Entity not found")
+    
+    # Create audit log with changes
+    changes = compute_changes(existing, {**existing, **update_data})
+    if changes:
+        await create_audit_log(
+            user=user,
+            action="update",
+            resource_type="entity",
+            resource_id=entity_id,
+            resource_name=existing.get("name", ""),
+            changes=changes
+        )
     
     entity = await db.entities.find_one({"entity_id": entity_id}, {"_id": 0})
     return Entity(**entity)
@@ -811,12 +999,27 @@ async def update_entity(entity_id: str, entity_update: EntityUpdate, user: User 
 @api_router.delete("/entities/{entity_id}")
 async def delete_entity(entity_id: str, user: User = Depends(get_current_user)):
     """Delete an entity"""
-    result = await db.entities.delete_one({"entity_id": entity_id})
-    if result.deleted_count == 0:
+    # Get existing entity for audit log
+    existing = await db.entities.find_one({"entity_id": entity_id}, {"_id": 0})
+    if not existing:
         raise HTTPException(status_code=404, detail="Entity not found")
+    
+    result = await db.entities.delete_one({"entity_id": entity_id})
+    
     # Also delete related updates and connections
     await db.updates.delete_many({"entity_id": entity_id})
     await db.connections.delete_many({"$or": [{"from_entity_id": entity_id}, {"to_entity_id": entity_id}]})
+    
+    # Create audit log
+    await create_audit_log(
+        user=user,
+        action="delete",
+        resource_type="entity",
+        resource_id=entity_id,
+        resource_name=existing.get("name", ""),
+        changes={"deleted": {"name": existing.get("name"), "entity_type": existing.get("entity_type")}}
+    )
+    
     return {"message": "Entity deleted"}
 
 # ============== BULK OPERATIONS ==============
@@ -1854,6 +2057,337 @@ async def cleanup_transcriptions(user: User = Depends(get_current_user)):
     
     return {"cleaned_up": result.modified_count}
 
+# ============== AUDIT LOG ENDPOINTS ==============
+
+@api_router.get("/audit-logs")
+async def get_audit_logs(
+    user_id: Optional[str] = None,
+    resource_type: Optional[str] = None,
+    action: Optional[str] = None,
+    resource_id: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    limit: int = 100,
+    skip: int = 0,
+    user: User = Depends(get_current_user)
+):
+    """Get audit log entries with optional filters"""
+    query = {}
+    
+    if user_id:
+        query["user_id"] = user_id
+    if resource_type:
+        query["resource_type"] = resource_type
+    if action:
+        query["action"] = action
+    if resource_id:
+        query["resource_id"] = resource_id
+    if start_date:
+        query["created_at"] = {"$gte": datetime.fromisoformat(start_date)}
+    if end_date:
+        if "created_at" in query:
+            query["created_at"]["$lte"] = datetime.fromisoformat(end_date)
+        else:
+            query["created_at"] = {"$lte": datetime.fromisoformat(end_date)}
+    
+    cursor = db.audit_logs.find(query, {"_id": 0}).sort("created_at", -1).skip(skip).limit(limit)
+    logs = await cursor.to_list(length=limit)
+    
+    # Convert datetime objects to ISO strings
+    for log in logs:
+        if isinstance(log.get("created_at"), datetime):
+            log["created_at"] = log["created_at"].isoformat()
+    
+    return logs
+
+@api_router.get("/audit-logs/stats")
+async def get_audit_stats(user: User = Depends(get_current_user)):
+    """Get audit log statistics"""
+    # Total count
+    total = await db.audit_logs.count_documents({})
+    
+    # Count by action
+    action_pipeline = [
+        {"$group": {"_id": "$action", "count": {"$sum": 1}}}
+    ]
+    action_counts = await db.audit_logs.aggregate(action_pipeline).to_list(20)
+    
+    # Count by resource type
+    resource_pipeline = [
+        {"$group": {"_id": "$resource_type", "count": {"$sum": 1}}}
+    ]
+    resource_counts = await db.audit_logs.aggregate(resource_pipeline).to_list(20)
+    
+    # Count by user
+    user_pipeline = [
+        {"$group": {"_id": {"user_id": "$user_id", "user_name": "$user_name"}, "count": {"$sum": 1}}},
+        {"$sort": {"count": -1}},
+        {"$limit": 10}
+    ]
+    user_counts = await db.audit_logs.aggregate(user_pipeline).to_list(10)
+    
+    # Recent activity (last 7 days)
+    week_ago = datetime.now(timezone.utc) - timedelta(days=7)
+    recent_pipeline = [
+        {"$match": {"created_at": {"$gte": week_ago}}},
+        {"$group": {
+            "_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$created_at"}},
+            "count": {"$sum": 1}
+        }},
+        {"$sort": {"_id": 1}}
+    ]
+    daily_activity = await db.audit_logs.aggregate(recent_pipeline).to_list(7)
+    
+    return {
+        "total": total,
+        "by_action": {item["_id"]: item["count"] for item in action_counts},
+        "by_resource_type": {item["_id"]: item["count"] for item in resource_counts},
+        "by_user": [{"user_id": item["_id"]["user_id"], "user_name": item["_id"]["user_name"], "count": item["count"]} for item in user_counts],
+        "daily_activity": [{"date": item["_id"], "count": item["count"]} for item in daily_activity]
+    }
+
+@api_router.get("/audit-logs/export")
+async def export_audit_logs(
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    user: User = Depends(get_current_user)
+):
+    """Export audit logs as JSON for compliance"""
+    query = {}
+    if start_date:
+        query["created_at"] = {"$gte": datetime.fromisoformat(start_date)}
+    if end_date:
+        if "created_at" in query:
+            query["created_at"]["$lte"] = datetime.fromisoformat(end_date)
+        else:
+            query["created_at"] = {"$lte": datetime.fromisoformat(end_date)}
+    
+    cursor = db.audit_logs.find(query, {"_id": 0}).sort("created_at", -1)
+    logs = await cursor.to_list(length=10000)  # Max 10k for export
+    
+    for log in logs:
+        if isinstance(log.get("created_at"), datetime):
+            log["created_at"] = log["created_at"].isoformat()
+    
+    return {
+        "export_date": datetime.now(timezone.utc).isoformat(),
+        "total_records": len(logs),
+        "logs": logs
+    }
+
+# ============== INVESTMENT ROUNDS ENDPOINTS ==============
+
+@api_router.post("/investment-rounds")
+async def create_investment_round(round_data: InvestmentRoundCreate, user: User = Depends(get_current_user)):
+    """Create a new investment round for a startup"""
+    # Verify entity exists
+    entity = await db.entities.find_one({"entity_id": round_data.entity_id})
+    if not entity:
+        raise HTTPException(status_code=404, detail="Entity not found")
+    
+    round_id = f"round_{uuid.uuid4().hex[:12]}"
+    now = datetime.now(timezone.utc)
+    
+    round_doc = {
+        "round_id": round_id,
+        **round_data.model_dump(),
+        "created_by": user.user_id,
+        "created_at": now
+    }
+    
+    if round_doc.get("round_date"):
+        round_doc["round_date"] = round_doc["round_date"].isoformat() if isinstance(round_doc["round_date"], datetime) else round_doc["round_date"]
+    round_doc["created_at"] = round_doc["created_at"].isoformat()
+    
+    await db.investment_rounds.insert_one(round_doc)
+    
+    # Create audit log
+    await create_audit_log(
+        user=user,
+        action="create",
+        resource_type="investment_round",
+        resource_id=round_id,
+        resource_name=f"{entity['name']} - {round_data.round_name}",
+        changes={"created": round_doc}
+    )
+    
+    round_doc.pop("_id", None)
+    return round_doc
+
+@api_router.get("/investment-rounds")
+async def get_investment_rounds(entity_id: Optional[str] = None, user: User = Depends(get_current_user)):
+    """Get investment rounds, optionally filtered by entity"""
+    query = {}
+    if entity_id:
+        query["entity_id"] = entity_id
+    
+    cursor = db.investment_rounds.find(query, {"_id": 0}).sort("round_date", -1)
+    rounds = await cursor.to_list(length=500)
+    return rounds
+
+@api_router.get("/investment-rounds/{round_id}")
+async def get_investment_round(round_id: str, user: User = Depends(get_current_user)):
+    """Get a specific investment round"""
+    round_doc = await db.investment_rounds.find_one({"round_id": round_id}, {"_id": 0})
+    if not round_doc:
+        raise HTTPException(status_code=404, detail="Investment round not found")
+    return round_doc
+
+@api_router.patch("/investment-rounds/{round_id}")
+async def update_investment_round(round_id: str, update: InvestmentRoundUpdate, user: User = Depends(get_current_user)):
+    """Update an investment round"""
+    existing = await db.investment_rounds.find_one({"round_id": round_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Investment round not found")
+    
+    update_data = {k: v for k, v in update.model_dump().items() if v is not None}
+    if "round_date" in update_data and isinstance(update_data["round_date"], datetime):
+        update_data["round_date"] = update_data["round_date"].isoformat()
+    
+    if update_data:
+        await db.investment_rounds.update_one({"round_id": round_id}, {"$set": update_data})
+        
+        # Create audit log
+        changes = compute_changes(existing, {**existing, **update_data})
+        await create_audit_log(
+            user=user,
+            action="update",
+            resource_type="investment_round",
+            resource_id=round_id,
+            resource_name=existing.get("round_name", ""),
+            changes=changes
+        )
+    
+    updated = await db.investment_rounds.find_one({"round_id": round_id}, {"_id": 0})
+    return updated
+
+@api_router.delete("/investment-rounds/{round_id}")
+async def delete_investment_round(round_id: str, user: User = Depends(get_current_user)):
+    """Delete an investment round"""
+    existing = await db.investment_rounds.find_one({"round_id": round_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Investment round not found")
+    
+    await db.investment_rounds.delete_one({"round_id": round_id})
+    
+    # Create audit log
+    await create_audit_log(
+        user=user,
+        action="delete",
+        resource_type="investment_round",
+        resource_id=round_id,
+        resource_name=existing.get("round_name", ""),
+        changes={"deleted": existing}
+    )
+    
+    return {"message": "Investment round deleted"}
+
+# ============== COMPANY METRICS ENDPOINTS ==============
+
+@api_router.post("/company-metrics")
+async def create_company_metrics(metrics: CompanyMetricsCreate, user: User = Depends(get_current_user)):
+    """Create a new metrics snapshot for a company"""
+    # Verify entity exists
+    entity = await db.entities.find_one({"entity_id": metrics.entity_id})
+    if not entity:
+        raise HTTPException(status_code=404, detail="Entity not found")
+    
+    metrics_id = f"metrics_{uuid.uuid4().hex[:12]}"
+    now = datetime.now(timezone.utc)
+    
+    metrics_doc = {
+        "metrics_id": metrics_id,
+        **metrics.model_dump(),
+        "created_by": user.user_id,
+        "created_at": now.isoformat()
+    }
+    
+    if not metrics_doc.get("as_of_date"):
+        metrics_doc["as_of_date"] = now.isoformat()
+    elif isinstance(metrics_doc["as_of_date"], datetime):
+        metrics_doc["as_of_date"] = metrics_doc["as_of_date"].isoformat()
+    
+    await db.company_metrics.insert_one(metrics_doc)
+    
+    # Create audit log
+    await create_audit_log(
+        user=user,
+        action="create",
+        resource_type="company_metrics",
+        resource_id=metrics_id,
+        resource_name=entity["name"],
+        changes={"created": metrics_doc}
+    )
+    
+    metrics_doc.pop("_id", None)
+    return metrics_doc
+
+@api_router.get("/company-metrics")
+async def get_company_metrics(entity_id: Optional[str] = None, user: User = Depends(get_current_user)):
+    """Get company metrics, optionally filtered by entity"""
+    query = {}
+    if entity_id:
+        query["entity_id"] = entity_id
+    
+    cursor = db.company_metrics.find(query, {"_id": 0}).sort("as_of_date", -1)
+    metrics = await cursor.to_list(length=500)
+    return metrics
+
+@api_router.get("/company-metrics/{metrics_id}")
+async def get_company_metrics_by_id(metrics_id: str, user: User = Depends(get_current_user)):
+    """Get a specific metrics snapshot"""
+    metrics_doc = await db.company_metrics.find_one({"metrics_id": metrics_id}, {"_id": 0})
+    if not metrics_doc:
+        raise HTTPException(status_code=404, detail="Metrics not found")
+    return metrics_doc
+
+@api_router.patch("/company-metrics/{metrics_id}")
+async def update_company_metrics(metrics_id: str, update: CompanyMetricsUpdate, user: User = Depends(get_current_user)):
+    """Update company metrics"""
+    existing = await db.company_metrics.find_one({"metrics_id": metrics_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Metrics not found")
+    
+    update_data = {k: v for k, v in update.model_dump().items() if v is not None}
+    if "as_of_date" in update_data and isinstance(update_data["as_of_date"], datetime):
+        update_data["as_of_date"] = update_data["as_of_date"].isoformat()
+    
+    if update_data:
+        await db.company_metrics.update_one({"metrics_id": metrics_id}, {"$set": update_data})
+        
+        # Create audit log
+        changes = compute_changes(existing, {**existing, **update_data})
+        await create_audit_log(
+            user=user,
+            action="update",
+            resource_type="company_metrics",
+            resource_id=metrics_id,
+            changes=changes
+        )
+    
+    updated = await db.company_metrics.find_one({"metrics_id": metrics_id}, {"_id": 0})
+    return updated
+
+@api_router.delete("/company-metrics/{metrics_id}")
+async def delete_company_metrics(metrics_id: str, user: User = Depends(get_current_user)):
+    """Delete a metrics snapshot"""
+    existing = await db.company_metrics.find_one({"metrics_id": metrics_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Metrics not found")
+    
+    await db.company_metrics.delete_one({"metrics_id": metrics_id})
+    
+    # Create audit log
+    await create_audit_log(
+        user=user,
+        action="delete",
+        resource_type="company_metrics",
+        resource_id=metrics_id,
+        changes={"deleted": existing}
+    )
+    
+    return {"message": "Metrics deleted"}
+
 # ============== DEALS/INVESTMENTS ==============
 
 @api_router.post("/deals", response_model=Deal)
@@ -1937,6 +2471,17 @@ async def create_deal(deal: DealCreate, user: User = Depends(get_current_user)):
         })
     
     deal_doc.pop("_id", None)
+    
+    # Create audit log
+    await create_audit_log(
+        user=user,
+        action="create",
+        resource_type="deal",
+        resource_id=deal_id,
+        resource_name=deal.name,
+        changes={"created": {"name": deal.name, "startup": startup["name"], "fund": fund["name"], "amount": deal.amount}}
+    )
+    
     return Deal(**deal_doc)
 
 @api_router.get("/deals", response_model=List[Deal])
@@ -1972,15 +2517,30 @@ async def get_deal(deal_id: str, user: User = Depends(get_current_user)):
 @api_router.patch("/deals/{deal_id}", response_model=Deal)
 async def update_deal(deal_id: str, update: DealUpdate, user: User = Depends(get_current_user)):
     """Update a deal"""
+    # Get existing deal for audit log
+    existing = await db.deals.find_one({"deal_id": deal_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Deal not found")
+    
     update_data = {k: v for k, v in update.model_dump().items() if v is not None}
     update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
     
     if "deal_date" in update_data and isinstance(update_data["deal_date"], datetime):
         update_data["deal_date"] = update_data["deal_date"].isoformat()
     
-    result = await db.deals.update_one({"deal_id": deal_id}, {"$set": update_data})
-    if result.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Deal not found")
+    await db.deals.update_one({"deal_id": deal_id}, {"$set": update_data})
+    
+    # Create audit log with changes
+    changes = compute_changes(existing, {**existing, **update_data})
+    if changes:
+        await create_audit_log(
+            user=user,
+            action="update",
+            resource_type="deal",
+            resource_id=deal_id,
+            resource_name=existing.get("name", ""),
+            changes=changes
+        )
     
     deal = await db.deals.find_one({"deal_id": deal_id}, {"_id": 0})
     return Deal(**deal)
@@ -1988,12 +2548,25 @@ async def update_deal(deal_id: str, update: DealUpdate, user: User = Depends(get
 @api_router.delete("/deals/{deal_id}")
 async def delete_deal(deal_id: str, user: User = Depends(get_current_user)):
     """Delete a deal and its connections"""
-    result = await db.deals.delete_one({"deal_id": deal_id})
-    if result.deleted_count == 0:
+    # Get existing deal for audit log
+    existing = await db.deals.find_one({"deal_id": deal_id}, {"_id": 0})
+    if not existing:
         raise HTTPException(status_code=404, detail="Deal not found")
+    
+    await db.deals.delete_one({"deal_id": deal_id})
     
     # Remove associated connections
     await db.connections.delete_many({"deal_id": deal_id})
+    
+    # Create audit log
+    await create_audit_log(
+        user=user,
+        action="delete",
+        resource_type="deal",
+        resource_id=deal_id,
+        resource_name=existing.get("name", ""),
+        changes={"deleted": {"name": existing.get("name"), "startup": existing.get("startup_name"), "amount": existing.get("amount")}}
+    )
     
     return {"message": "Deal deleted"}
 
@@ -2003,18 +2576,33 @@ async def move_deal_stage(deal_id: str, pipeline_stage: str, user: User = Depend
     if pipeline_stage not in PIPELINE_STAGES:
         raise HTTPException(status_code=400, detail=f"Invalid pipeline stage. Must be one of: {PIPELINE_STAGES}")
     
+    # Get existing deal for audit log
+    existing = await db.deals.find_one({"deal_id": deal_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Deal not found")
+    
+    old_stage = existing.get("pipeline_stage", "watchlist")
     now = datetime.now(timezone.utc).isoformat()
     
     # Add to stage history for velocity tracking
-    result = await db.deals.update_one(
+    await db.deals.update_one(
         {"deal_id": deal_id},
         {
             "$set": {"pipeline_stage": pipeline_stage, "updated_at": now},
             "$push": {"stage_history": {"stage": pipeline_stage, "entered_at": now, "by": user.user_id}}
         }
     )
-    if result.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Deal not found")
+    
+    # Create audit log for stage move
+    await create_audit_log(
+        user=user,
+        action="update",
+        resource_type="deal",
+        resource_id=deal_id,
+        resource_name=existing.get("name", ""),
+        changes={"pipeline_stage": {"old": old_stage, "new": pipeline_stage}},
+        metadata={"action_type": "stage_move"}
+    )
     
     deal = await db.deals.find_one({"deal_id": deal_id}, {"_id": 0})
     return Deal(**deal)
