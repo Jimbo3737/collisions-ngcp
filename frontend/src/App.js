@@ -409,6 +409,7 @@ const Sidebar = () => {
     { icon: DollarSign, label: 'Funds', path: '/funds' },
     { icon: Briefcase, label: 'Deals', path: '/deals' },
     { icon: Kanban, label: 'Deal Pipeline', path: '/deals/pipeline' },
+    { icon: TrendingUp, label: 'Market Deals', path: '/market-deals' },
     { icon: Lightbulb, label: 'Projects', path: '/projects' },
     { icon: Users, label: 'People', path: '/people' },
     { icon: Network, label: 'Network', path: '/network' },
@@ -1192,11 +1193,37 @@ const RemindersModal = ({ open, onClose }) => {
 const Layout = ({ children }) => {
   const [showVoiceModal, setShowVoiceModal] = useState(false);
   const [showChatbot, setShowChatbot] = useState(false);
+  const [showGlobalSearch, setShowGlobalSearch] = useState(false);
+
+  // Keyboard shortcut for global search (Cmd/Ctrl + K)
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        setShowGlobalSearch(true);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   return (
     <div className="min-h-screen bg-slate-950">
       <Sidebar />
-      <main className="ml-64 min-h-screen">{children}</main>
+      
+      {/* Top Search Bar */}
+      <div className="fixed top-0 left-64 right-0 h-16 bg-slate-900/80 backdrop-blur-sm border-b border-slate-800 z-40 flex items-center px-6">
+        <button
+          onClick={() => setShowGlobalSearch(true)}
+          className="flex items-center gap-3 w-96 px-4 py-2 bg-slate-800/50 border border-slate-700 rounded-lg text-slate-400 hover:border-teal-500/50 transition-colors"
+        >
+          <Search className="w-4 h-4" />
+          <span className="flex-1 text-left text-sm">Search anything... (⌘K)</span>
+          <kbd className="px-2 py-0.5 bg-slate-700 rounded text-xs">⌘K</kbd>
+        </button>
+      </div>
+      
+      <main className="ml-64 pt-16 min-h-screen">{children}</main>
       
       {/* Chatbot button */}
       <button
@@ -1218,7 +1245,148 @@ const Layout = ({ children }) => {
 
       <VoiceUpdateModal open={showVoiceModal} onClose={() => setShowVoiceModal(false)} />
       <ChatbotModal open={showChatbot} onClose={() => setShowChatbot(false)} />
+      <GlobalSearchModal open={showGlobalSearch} onClose={() => setShowGlobalSearch(false)} />
     </div>
+  );
+};
+
+// ============== GLOBAL SEARCH MODAL ==============
+const GlobalSearchModal = ({ open, onClose }) => {
+  const navigate = useNavigate();
+  const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [results, setResults] = useState(null);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    if (open) {
+      setTimeout(() => inputRef.current?.focus(), 100);
+      setQuery('');
+      setResults(null);
+    }
+  }, [open]);
+
+  const handleSearch = async () => {
+    if (!query.trim()) return;
+    setLoading(true);
+    try {
+      const response = await api.post('/search/ai', { query });
+      setResults(response.data);
+    } catch (error) {
+      toast.error('Search failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSearch();
+    }
+  };
+
+  const navigateToResult = (result) => {
+    onClose();
+    if (result.result_type === 'entity') {
+      const type = result.item.entity_type;
+      const pathMap = {
+        startup: 'startups',
+        fund: 'funds',
+        project: 'projects',
+      };
+      navigate(`/${pathMap[type] || 'people'}/${result.item.entity_id}`);
+    } else if (result.result_type === 'deal') {
+      navigate('/deals');
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="bg-slate-900 border-slate-800 max-w-2xl max-h-[80vh] overflow-hidden p-0">
+        <div className="p-4 border-b border-slate-800">
+          <div className="flex items-center gap-3">
+            <Search className="w-5 h-5 text-teal-400" />
+            <Input
+              ref={inputRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Ask anything... e.g., 'Who has connections to TechCorp?' or 'Show me all Series A deals'"
+              className="flex-1 bg-transparent border-none text-white placeholder:text-slate-500 focus-visible:ring-0"
+            />
+            {loading ? (
+              <Loader2 className="w-5 h-5 text-teal-400 animate-spin" />
+            ) : (
+              <Button size="sm" onClick={handleSearch} className="bg-teal-500 hover:bg-teal-400 text-slate-950">
+                Search
+              </Button>
+            )}
+          </div>
+        </div>
+
+        <ScrollArea className="max-h-[60vh]">
+          {results ? (
+            <div className="p-4 space-y-4">
+              {/* AI Answer */}
+              <div className="p-4 bg-gradient-to-br from-teal-500/10 to-indigo-500/10 border border-teal-500/20 rounded-lg">
+                <div className="flex items-center gap-2 mb-2">
+                  <Sparkles className="w-4 h-4 text-teal-400" />
+                  <span className="text-sm font-medium text-teal-400">AI Answer</span>
+                </div>
+                <p className="text-sm text-slate-300 whitespace-pre-wrap">{results.answer}</p>
+              </div>
+
+              {/* Search Results */}
+              {results.results?.length > 0 && (
+                <div>
+                  <h4 className="text-xs text-slate-500 uppercase tracking-wide mb-2">Related Items</h4>
+                  <div className="space-y-2">
+                    {results.results.slice(0, 10).map((result, i) => (
+                      <button
+                        key={i}
+                        onClick={() => navigateToResult(result)}
+                        className="w-full p-3 bg-slate-800/50 rounded-lg text-left hover:bg-slate-800 transition-colors"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                            result.result_type === 'entity' ? 'bg-teal-500/20' :
+                            result.result_type === 'deal' ? 'bg-indigo-500/20' : 'bg-slate-700'
+                          }`}>
+                            {result.result_type === 'entity' ? (
+                              result.item.entity_type === 'startup' ? <Rocket className="w-4 h-4 text-teal-400" /> :
+                              result.item.entity_type === 'fund' ? <DollarSign className="w-4 h-4 text-teal-400" /> :
+                              <Users className="w-4 h-4 text-teal-400" />
+                            ) : (
+                              <Briefcase className="w-4 h-4 text-indigo-400" />
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium text-white truncate">
+                              {result.item.name || result.item.startup_name}
+                            </p>
+                            <p className="text-xs text-slate-500 truncate">
+                              {result.result_type === 'entity' ? result.item.entity_type : 'Deal'} • {result.relevance} relevance
+                            </p>
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-slate-500" />
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="p-8 text-center text-slate-500">
+              <Search className="w-12 h-12 mx-auto mb-3 opacity-30" />
+              <p>Search across your entire portfolio</p>
+              <p className="text-xs mt-2">Try: "Who knows about AI?" or "What deals are in DD?"</p>
+            </div>
+          )}
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
   );
 };
 
@@ -2469,11 +2637,16 @@ const EntityDetailPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const [entity, setEntity] = useState(null);
+  const [tearsheet, setTearsheet] = useState(null);
   const [updates, setUpdates] = useState([]);
   const [connections, setConnections] = useState([]);
+  const [deals, setDeals] = useState([]);
+  const [documents, setDocuments] = useState([]);
   const [allEntities, setAllEntities] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showConnectionModal, setShowConnectionModal] = useState(false);
+  const [showDocumentModal, setShowDocumentModal] = useState(false);
+  const [generatingReview, setGeneratingReview] = useState(false);
 
   useEffect(() => {
     fetchEntityData();
@@ -2481,16 +2654,28 @@ const EntityDetailPage = () => {
 
   const fetchEntityData = async () => {
     try {
-      const [entityRes, updatesRes, connectionsRes, entitiesRes] = await Promise.all([
+      const [entityRes, updatesRes, connectionsRes, entitiesRes, dealsRes, docsRes] = await Promise.all([
         api.get(`/entities/${id}`),
         api.get(`/updates?entity_id=${id}`),
         api.get(`/connections?entity_id=${id}`),
-        api.get('/entities')
+        api.get('/entities'),
+        api.get(`/entities/${id}/deals`).catch(() => ({ data: [] })),
+        api.get(`/entities/${id}/documents`).catch(() => ({ data: [] }))
       ]);
       setEntity(entityRes.data);
       setUpdates(updatesRes.data);
       setConnections(connectionsRes.data);
       setAllEntities(entitiesRes.data);
+      setDeals(dealsRes.data);
+      setDocuments(docsRes.data);
+      
+      // Fetch tearsheet for startups/funds
+      if (['startup', 'fund'].includes(entityRes.data.entity_type)) {
+        try {
+          const tsRes = await api.get(`/entities/${id}/tearsheet`);
+          setTearsheet(tsRes.data);
+        } catch (e) {}
+      }
     } catch (error) {
       toast.error('Failed to load entity');
       navigate(-1);
@@ -2511,9 +2696,27 @@ const EntityDetailPage = () => {
     }
   };
 
+  const handleGenerateReview = async () => {
+    setGeneratingReview(true);
+    try {
+      const response = await api.post(`/entities/${id}/strategy-review`);
+      setEntity(prev => ({ ...prev, strategy_review: response.data.review, strategy_review_date: response.data.generated_at }));
+      toast.success('Strategy review generated');
+    } catch (error) {
+      toast.error('Failed to generate review');
+    } finally {
+      setGeneratingReview(false);
+    }
+  };
+
   const getConnectedEntity = (conn) => {
     const connectedId = conn.from_entity_id === id ? conn.to_entity_id : conn.from_entity_id;
     return allEntities.find(e => e.entity_id === connectedId);
+  };
+
+  const getRelationshipOwner = () => {
+    if (!entity?.relationship_owner_id) return null;
+    return allEntities.find(e => e.entity_id === entity.relationship_owner_id);
   };
 
   if (loading) {
@@ -2526,6 +2729,9 @@ const EntityDetailPage = () => {
   }
 
   if (!entity) return null;
+
+  const relationshipOwner = getRelationshipOwner();
+  const isCompanyOrFund = ['startup', 'fund'].includes(entity.entity_type);
 
   return (
     <div className="p-8" data-testid="entity-detail-page">
@@ -2585,15 +2791,123 @@ const EntityDetailPage = () => {
         </div>
       )}
 
-      <Tabs defaultValue="updates" className="space-y-6">
-        <TabsList className="bg-slate-900/50 border border-slate-800">
+      <Tabs defaultValue={isCompanyOrFund ? "tearsheet" : "updates"} className="space-y-6">
+        <TabsList className="bg-slate-900/50 border border-slate-800 flex-wrap">
+          {isCompanyOrFund && (
+            <TabsTrigger value="tearsheet" className="data-[state=active]:bg-teal-500/10 data-[state=active]:text-teal-400">
+              Tear Sheet
+            </TabsTrigger>
+          )}
           <TabsTrigger value="updates" className="data-[state=active]:bg-teal-500/10 data-[state=active]:text-teal-400">
             Updates ({updates.length})
           </TabsTrigger>
           <TabsTrigger value="connections" className="data-[state=active]:bg-teal-500/10 data-[state=active]:text-teal-400">
             Connections ({connections.length})
           </TabsTrigger>
+          {isCompanyOrFund && (
+            <>
+              <TabsTrigger value="deals" className="data-[state=active]:bg-teal-500/10 data-[state=active]:text-teal-400">
+                Deals ({deals.length})
+              </TabsTrigger>
+              <TabsTrigger value="documents" className="data-[state=active]:bg-teal-500/10 data-[state=active]:text-teal-400">
+                Documents ({documents.length})
+              </TabsTrigger>
+            </>
+          )}
         </TabsList>
+
+        {/* TEAR SHEET TAB */}
+        {isCompanyOrFund && (
+          <TabsContent value="tearsheet">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* Key Metrics */}
+              <Card className="bg-slate-900/50 border-slate-800">
+                <CardHeader>
+                  <CardTitle className="text-white text-lg">Key Metrics</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="flex justify-between items-center p-3 bg-slate-800/30 rounded-lg">
+                    <span className="text-sm text-slate-400">Relationship Strength</span>
+                    <div className="flex items-center gap-1">
+                      {[1,2,3,4,5].map(i => (
+                        <Star key={i} className={`w-4 h-4 ${i <= (entity.relationship_strength || 3) ? 'text-amber-400 fill-amber-400' : 'text-slate-600'}`} />
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex justify-between items-center p-3 bg-slate-800/30 rounded-lg">
+                    <span className="text-sm text-slate-400">Relationship Owner</span>
+                    <span className="text-sm text-white">{relationshipOwner?.name || 'Not assigned'}</span>
+                  </div>
+                  <div className="flex justify-between items-center p-3 bg-slate-800/30 rounded-lg">
+                    <span className="text-sm text-slate-400">Last Contact</span>
+                    <span className="text-sm text-white">{entity.last_contact_date ? new Date(entity.last_contact_date).toLocaleDateString() : 'Never'}</span>
+                  </div>
+                  <div className="flex justify-between items-center p-3 bg-slate-800/30 rounded-lg">
+                    <span className="text-sm text-slate-400">Total Invested</span>
+                    <span className="text-sm text-teal-400">${((tearsheet?.total_invested || entity.total_invested || 0) / 1000000).toFixed(2)}M</span>
+                  </div>
+                  <div className="flex justify-between items-center p-3 bg-slate-800/30 rounded-lg">
+                    <span className="text-sm text-slate-400">Current Value</span>
+                    <span className="text-sm text-emerald-400">${((entity.current_value || 0) / 1000000).toFixed(2)}M</span>
+                  </div>
+                  <div className="flex justify-between items-center p-3 bg-slate-800/30 rounded-lg">
+                    <span className="text-sm text-slate-400">Tier</span>
+                    <Badge className={`${entity.tier <= 2 ? 'bg-teal-500/20 text-teal-400' : entity.tier <= 3 ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-500/20 text-slate-400'}`}>
+                      Tier {entity.tier}
+                    </Badge>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Investment Thesis & Risks */}
+              <Card className="bg-slate-900/50 border-slate-800">
+                <CardHeader>
+                  <CardTitle className="text-white text-lg">Investment Notes</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div>
+                    <p className="text-xs text-slate-500 mb-2">Investment Thesis</p>
+                    <p className="text-sm text-slate-300">{entity.investment_thesis || 'Not documented'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-500 mb-2">Key Risks</p>
+                    <p className="text-sm text-slate-300">{entity.key_risks || 'Not documented'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-500 mb-2">Next Steps</p>
+                    <p className="text-sm text-slate-300">{entity.next_steps || 'Not documented'}</p>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* AI Strategy Review */}
+              <Card className="bg-slate-900/50 border-slate-800">
+                <CardHeader className="flex flex-row items-center justify-between">
+                  <CardTitle className="text-white text-lg flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-teal-400" />
+                    Strategy Review
+                  </CardTitle>
+                  <Button size="sm" onClick={handleGenerateReview} disabled={generatingReview} variant="outline" className="border-teal-500/50 text-teal-400 hover:bg-teal-500/10">
+                    {generatingReview ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                  </Button>
+                </CardHeader>
+                <CardContent>
+                  {entity.strategy_review ? (
+                    <div>
+                      <p className="text-xs text-slate-500 mb-2">Generated {entity.strategy_review_date ? new Date(entity.strategy_review_date).toLocaleDateString() : ''}</p>
+                      <p className="text-sm text-slate-300 whitespace-pre-wrap">{entity.strategy_review}</p>
+                    </div>
+                  ) : (
+                    <div className="text-center py-8 text-slate-500">
+                      <Sparkles className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                      <p className="text-sm">Click refresh to generate AI review</p>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+        )}
 
         <TabsContent value="updates">
           <Card className="bg-slate-900/50 border-slate-800">
@@ -2672,6 +2986,89 @@ const EntityDetailPage = () => {
             </CardContent>
           </Card>
         </TabsContent>
+
+        {/* DEALS TAB */}
+        {isCompanyOrFund && (
+          <TabsContent value="deals">
+            <Card className="bg-slate-900/50 border-slate-800">
+              <CardContent className="p-6">
+                {deals.length > 0 ? (
+                  <div className="space-y-4">
+                    {deals.map((deal) => (
+                      <div 
+                        key={deal.deal_id} 
+                        className="flex items-center gap-4 p-4 rounded-lg bg-slate-800/30 cursor-pointer hover:bg-slate-800/50"
+                        onClick={() => navigate(`/deals/${deal.deal_id}/score`)}
+                      >
+                        <div className="w-10 h-10 rounded-xl bg-teal-500/20 flex items-center justify-center">
+                          <Briefcase className="w-5 h-5 text-teal-400" />
+                        </div>
+                        <div className="flex-1">
+                          <p className="text-sm font-medium text-white">{deal.name}</p>
+                          <p className="text-xs text-slate-500">{deal.stage?.replace('_', ' ')} • {deal.pipeline_stage?.replace('_', ' ')}</p>
+                        </div>
+                        <div className="text-right">
+                          {deal.amount && <p className="text-sm text-teal-400">{deal.currency} {deal.amount.toLocaleString()}</p>}
+                          {deal.total_score && <p className="text-xs text-slate-500">Score: {deal.total_score.toFixed(1)}</p>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-12 text-slate-500">
+                    <Briefcase className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                    <p>No deals linked to this entity</p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        )}
+
+        {/* DOCUMENTS TAB */}
+        {isCompanyOrFund && (
+          <TabsContent value="documents">
+            <Card className="bg-slate-900/50 border-slate-800">
+              <CardHeader className="flex flex-row items-center justify-between">
+                <CardTitle className="text-white">Documents & Notes</CardTitle>
+                <Button size="sm" onClick={() => setShowDocumentModal(true)} className="bg-teal-500 hover:bg-teal-400 text-slate-950">
+                  <Plus className="w-4 h-4 mr-1" /> Add
+                </Button>
+              </CardHeader>
+              <CardContent>
+                {documents.length > 0 ? (
+                  <div className="space-y-3">
+                    {documents.map((doc) => (
+                      <div key={doc.document_id} className="p-4 rounded-lg bg-slate-800/30 border border-slate-700/50">
+                        <div className="flex items-center gap-3 mb-2">
+                          <Badge variant="secondary" className="bg-slate-700 capitalize">{doc.document_type}</Badge>
+                          <span className="text-xs text-slate-500">{new Date(doc.created_at).toLocaleDateString()}</span>
+                        </div>
+                        <p className="text-sm font-medium text-white">{doc.title}</p>
+                        {doc.content && <p className="text-sm text-slate-400 mt-2">{doc.content}</p>}
+                        {doc.file_url && (
+                          <a href={doc.file_url} target="_blank" rel="noopener noreferrer" className="text-sm text-teal-400 hover:underline mt-2 inline-block">
+                            View File
+                          </a>
+                        )}
+                        {doc.external_url && (
+                          <a href={doc.external_url} target="_blank" rel="noopener noreferrer" className="text-sm text-teal-400 hover:underline mt-2 inline-block">
+                            External Link
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-12 text-slate-500">
+                    <FileText className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                    <p>No documents yet</p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        )}
       </Tabs>
 
       <AddConnectionModal
@@ -2681,7 +3078,97 @@ const EntityDetailPage = () => {
         allEntities={allEntities}
         onCreated={fetchEntityData}
       />
+
+      <AddDocumentModal
+        open={showDocumentModal}
+        onClose={() => setShowDocumentModal(false)}
+        entityId={id}
+        onCreated={fetchEntityData}
+      />
     </div>
+  );
+};
+
+// ============== ADD DOCUMENT MODAL ==============
+const AddDocumentModal = ({ open, onClose, entityId, onCreated }) => {
+  const [documentType, setDocumentType] = useState('note');
+  const [title, setTitle] = useState('');
+  const [content, setContent] = useState('');
+  const [externalUrl, setExternalUrl] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async () => {
+    if (!title) {
+      toast.error('Title is required');
+      return;
+    }
+    setLoading(true);
+    try {
+      await api.post(`/entities/${entityId}/documents`, {
+        entity_id: entityId,
+        document_type: documentType,
+        title,
+        content: content || null,
+        external_url: externalUrl || null
+      });
+      toast.success('Document added');
+      setTitle('');
+      setContent('');
+      setExternalUrl('');
+      onClose();
+      onCreated();
+    } catch (error) {
+      toast.error('Failed to add document');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="bg-slate-900 border-slate-800 max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="text-white font-['Outfit']">Add Document</DialogTitle>
+          <DialogDescription className="text-slate-400">Add notes, transcripts, or links</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-4">
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Type</label>
+            <Select value={documentType} onValueChange={setDocumentType}>
+              <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white"><SelectValue /></SelectTrigger>
+              <SelectContent className="bg-slate-900 border-slate-700">
+                <SelectItem value="note" className="text-white">Note</SelectItem>
+                <SelectItem value="transcript" className="text-white">Transcript</SelectItem>
+                <SelectItem value="email" className="text-white">Email</SelectItem>
+                <SelectItem value="link" className="text-white">External Link</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Title *</label>
+            <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Document title" className="bg-slate-950/50 border-slate-700 text-white" />
+          </div>
+          {documentType === 'link' ? (
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">URL</label>
+              <Input value={externalUrl} onChange={(e) => setExternalUrl(e.target.value)} placeholder="https://..." className="bg-slate-950/50 border-slate-700 text-white" />
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Content</label>
+              <Textarea value={content} onChange={(e) => setContent(e.target.value)} placeholder="Enter content..." rows={6} className="bg-slate-950/50 border-slate-700 text-white" />
+            </div>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose} className="text-slate-400">Cancel</Button>
+          <Button onClick={handleSubmit} disabled={loading || !title} className="bg-teal-500 hover:bg-teal-400 text-slate-950">
+            {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+            Save
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 };
 
@@ -3988,15 +4475,22 @@ const DealsPage = () => {
                     <div className="w-12 h-12 rounded-xl bg-slate-800/50 flex items-center justify-center">
                       <Briefcase className="w-6 h-6 text-teal-400" />
                     </div>
-                    <Badge 
-                      style={{ backgroundColor: `${getPipelineStageColor(deal.pipeline_stage)}20`, color: getPipelineStageColor(deal.pipeline_stage) }}
-                    >
-                      {getPipelineStageLabel(deal.pipeline_stage)}
-                    </Badge>
+                    <div className="flex items-center gap-2">
+                      {deal.total_score && (
+                        <Badge className="bg-indigo-500/20 text-indigo-400">
+                          Score: {deal.total_score.toFixed(1)}
+                        </Badge>
+                      )}
+                      <Badge 
+                        style={{ backgroundColor: `${getPipelineStageColor(deal.pipeline_stage)}20`, color: getPipelineStageColor(deal.pipeline_stage) }}
+                      >
+                        {getPipelineStageLabel(deal.pipeline_stage)}
+                      </Badge>
+                    </div>
                   </div>
                   <h3 className="text-lg font-semibold text-white mb-2">{deal.name}</h3>
                   <div className="space-y-2 text-sm text-slate-400">
-                    <p><span className="text-slate-500">Startup:</span> {deal.startup_name}</p>
+                    <p><span className="text-slate-500">Startup:</span> <Link to={`/startups/${deal.startup_id}`} className="text-teal-400 hover:underline">{deal.startup_name}</Link></p>
                     <p><span className="text-slate-500">Fund:</span> {deal.fund_name}</p>
                     <p><span className="text-slate-500">Investment Stage:</span> <span className="capitalize">{deal.stage?.replace('_', ' ')}</span></p>
                     {deal.amount && (
@@ -4023,6 +4517,26 @@ const DealsPage = () => {
                       </div>
                     </div>
                   )}
+                  <div className="mt-4 pt-4 border-t border-slate-700 flex gap-2">
+                    <Button 
+                      size="sm" 
+                      variant="outline" 
+                      onClick={() => navigate(`/deals/${deal.deal_id}/score`)}
+                      className="flex-1 border-slate-700 text-slate-300 hover:bg-slate-800"
+                    >
+                      <Target className="w-3 h-3 mr-1" />
+                      Score
+                    </Button>
+                    <Button 
+                      size="sm" 
+                      variant="outline" 
+                      onClick={() => navigate(`/startups/${deal.startup_id}`)}
+                      className="flex-1 border-slate-700 text-slate-300 hover:bg-slate-800"
+                    >
+                      <Eye className="w-3 h-3 mr-1" />
+                      View
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
             </motion.div>
@@ -4938,6 +5452,537 @@ const CreateDealModal = ({ open, onClose, funds, startups, people, onCreated }) 
   );
 };
 
+// ============== MARKET DEALS PAGE ==============
+const MarketDealsPage = () => {
+  const [deals, setDeals] = useState([]);
+  const [analytics, setAnalytics] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
+  const [filterStage, setFilterStage] = useState('all');
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const fetchData = async () => {
+    try {
+      const [dealsRes, analyticsRes] = await Promise.all([
+        api.get('/market-deals'),
+        api.get('/market-deals/analytics/summary')
+      ]);
+      setDeals(dealsRes.data);
+      setAnalytics(analyticsRes.data);
+    } catch (error) {
+      toast.error('Failed to load market deals');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const filteredDeals = filterStage === 'all' ? deals : deals.filter(d => d.stage === filterStage);
+
+  const topInvestorsData = analytics?.top_investors?.slice(0, 10).map((inv, i) => ({
+    name: inv.name?.substring(0, 15) || 'Unknown',
+    deals: inv.total_deals
+  })) || [];
+
+  return (
+    <div className="p-8" data-testid="market-deals-page">
+      <div className="flex items-center justify-between mb-8">
+        <div>
+          <h1 className="text-3xl font-bold text-white font-['Outfit'] flex items-center gap-3">
+            <TrendingUp className="w-8 h-8 text-teal-400" />
+            Market Deals
+          </h1>
+          <p className="text-slate-400 mt-1">Track deals in the market to analyze investor activity</p>
+        </div>
+        <Button 
+          onClick={() => setShowCreate(true)}
+          className="bg-teal-500 hover:bg-teal-400 text-slate-950 rounded-full"
+        >
+          <Plus className="w-4 h-4 mr-2" />
+          Add Market Deal
+        </Button>
+      </div>
+
+      {/* Analytics Summary */}
+      {analytics && (
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+          <Card className="bg-slate-900/50 border-slate-800">
+            <CardContent className="p-4 text-center">
+              <p className="text-3xl font-bold text-white">{analytics.total_deals}</p>
+              <p className="text-xs text-slate-400">Total Market Deals</p>
+            </CardContent>
+          </Card>
+          <Card className="bg-slate-900/50 border-slate-800">
+            <CardContent className="p-4 text-center">
+              <p className="text-3xl font-bold text-teal-400">
+                ${(analytics.total_amount / 1000000).toFixed(1)}M
+              </p>
+              <p className="text-xs text-slate-400">Total Deal Value</p>
+            </CardContent>
+          </Card>
+          <Card className="bg-slate-900/50 border-slate-800">
+            <CardContent className="p-4 text-center">
+              <p className="text-3xl font-bold text-indigo-400">
+                {analytics.top_investors?.length || 0}
+              </p>
+              <p className="text-xs text-slate-400">Active Investors</p>
+            </CardContent>
+          </Card>
+          <Card className="bg-slate-900/50 border-slate-800">
+            <CardContent className="p-4 text-center">
+              <p className="text-3xl font-bold text-amber-400">
+                {Object.keys(analytics.stage_distribution || {}).length}
+              </p>
+              <p className="text-xs text-slate-400">Stages Tracked</p>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Top Investors Chart */}
+      {analytics?.top_investors?.length > 0 && (
+        <Card className="bg-slate-900/50 border-slate-800 mb-8">
+          <CardHeader>
+            <CardTitle className="text-white flex items-center gap-2">
+              <BarChart3 className="w-5 h-5 text-teal-400" />
+              Most Active Investors
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={250}>
+              <BarChart data={topInvestorsData} layout="vertical">
+                <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                <XAxis type="number" stroke="#94A3B8" fontSize={12} />
+                <YAxis dataKey="name" type="category" stroke="#94A3B8" fontSize={10} width={120} />
+                <Tooltip 
+                  contentStyle={{ backgroundColor: '#1E293B', border: '1px solid #334155', borderRadius: '8px' }}
+                  labelStyle={{ color: '#F8FAFC' }}
+                />
+                <Bar dataKey="deals" fill="#14B8A6" radius={[0, 4, 4, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Filter */}
+      <div className="flex gap-4 mb-6">
+        <Select value={filterStage} onValueChange={setFilterStage}>
+          <SelectTrigger className="w-48 bg-slate-900/50 border-slate-700 text-white">
+            <SelectValue placeholder="Filter by stage" />
+          </SelectTrigger>
+          <SelectContent className="bg-slate-900 border-slate-700">
+            <SelectItem value="all" className="text-white">All Stages</SelectItem>
+            <SelectItem value="pre_seed" className="text-white">Pre-Seed</SelectItem>
+            <SelectItem value="seed" className="text-white">Seed</SelectItem>
+            <SelectItem value="series_a" className="text-white">Series A</SelectItem>
+            <SelectItem value="series_b" className="text-white">Series B</SelectItem>
+            <SelectItem value="series_c" className="text-white">Series C+</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Deals Table */}
+      {loading ? (
+        <Skeleton className="h-96 bg-slate-800" />
+      ) : (
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-slate-800/50">
+                  <tr>
+                    <th className="text-left p-4 text-xs text-slate-400 font-medium">Company</th>
+                    <th className="text-left p-4 text-xs text-slate-400 font-medium">Investors</th>
+                    <th className="text-left p-4 text-xs text-slate-400 font-medium">Stage</th>
+                    <th className="text-left p-4 text-xs text-slate-400 font-medium">Amount</th>
+                    <th className="text-left p-4 text-xs text-slate-400 font-medium">Sector</th>
+                    <th className="text-left p-4 text-xs text-slate-400 font-medium">Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredDeals.map((deal) => (
+                    <tr key={deal.market_deal_id} className="border-t border-slate-800 hover:bg-slate-800/30">
+                      <td className="p-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-lg bg-slate-700 flex items-center justify-center">
+                            <Building2 className="w-4 h-4 text-slate-400" />
+                          </div>
+                          <span className="text-sm text-white font-medium">{deal.company_name}</span>
+                        </div>
+                      </td>
+                      <td className="p-4">
+                        <div className="flex flex-wrap gap-1">
+                          {deal.investor_names?.slice(0, 2).map((inv, i) => (
+                            <Badge key={i} variant="outline" className="text-xs border-slate-600 text-slate-400">
+                              {inv}
+                            </Badge>
+                          ))}
+                          {deal.investor_names?.length > 2 && (
+                            <Badge variant="outline" className="text-xs border-slate-600 text-slate-500">
+                              +{deal.investor_names.length - 2}
+                            </Badge>
+                          )}
+                        </div>
+                      </td>
+                      <td className="p-4">
+                        <Badge className="bg-indigo-500/20 text-indigo-400 capitalize">
+                          {deal.stage?.replace('_', ' ')}
+                        </Badge>
+                      </td>
+                      <td className="p-4 text-sm text-slate-300">
+                        {deal.amount ? `${deal.currency} ${deal.amount.toLocaleString()}` : '-'}
+                      </td>
+                      <td className="p-4 text-sm text-slate-400">{deal.sector || '-'}</td>
+                      <td className="p-4 text-sm text-slate-500">
+                        {deal.deal_date ? new Date(deal.deal_date).toLocaleDateString() : '-'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {filteredDeals.length === 0 && (
+                <div className="text-center py-12 text-slate-500">
+                  <TrendingUp className="w-12 h-12 mx-auto mb-4 opacity-30" />
+                  <p>No market deals recorded yet</p>
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <CreateMarketDealModal open={showCreate} onClose={() => setShowCreate(false)} onCreated={fetchData} />
+    </div>
+  );
+};
+
+// ============== CREATE MARKET DEAL MODAL ==============
+const CreateMarketDealModal = ({ open, onClose, onCreated }) => {
+  const [companyName, setCompanyName] = useState('');
+  const [investors, setInvestors] = useState('');
+  const [leadInvestor, setLeadInvestor] = useState('');
+  const [stage, setStage] = useState('seed');
+  const [amount, setAmount] = useState('');
+  const [currency, setCurrency] = useState('NZD');
+  const [sector, setSector] = useState('');
+  const [source, setSource] = useState('');
+  const [notes, setNotes] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async () => {
+    if (!companyName) {
+      toast.error('Company name is required');
+      return;
+    }
+    setLoading(true);
+    try {
+      await api.post('/market-deals', {
+        company_name: companyName,
+        investor_names: investors.split(',').map(i => i.trim()).filter(Boolean),
+        lead_investor: leadInvestor,
+        stage,
+        amount: amount ? parseFloat(amount) : null,
+        currency,
+        sector,
+        source,
+        notes,
+        deal_date: new Date().toISOString()
+      });
+      toast.success('Market deal added');
+      setCompanyName('');
+      setInvestors('');
+      setLeadInvestor('');
+      setAmount('');
+      setSector('');
+      setSource('');
+      setNotes('');
+      onClose();
+      onCreated();
+    } catch (error) {
+      toast.error('Failed to add deal');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="bg-slate-900 border-slate-800 max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="text-white font-['Outfit']">Add Market Deal</DialogTitle>
+          <DialogDescription className="text-slate-400">
+            Record a deal in the market for competitive intelligence
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-4">
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Company Name *</label>
+            <Input value={companyName} onChange={(e) => setCompanyName(e.target.value)} placeholder="e.g., TechStartup Inc" className="bg-slate-950/50 border-slate-700 text-white" />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Lead Investor</label>
+              <Input value={leadInvestor} onChange={(e) => setLeadInvestor(e.target.value)} placeholder="e.g., Sequoia" className="bg-slate-950/50 border-slate-700 text-white" />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Stage</label>
+              <Select value={stage} onValueChange={setStage}>
+                <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white"><SelectValue /></SelectTrigger>
+                <SelectContent className="bg-slate-900 border-slate-700">
+                  <SelectItem value="pre_seed" className="text-white">Pre-Seed</SelectItem>
+                  <SelectItem value="seed" className="text-white">Seed</SelectItem>
+                  <SelectItem value="series_a" className="text-white">Series A</SelectItem>
+                  <SelectItem value="series_b" className="text-white">Series B</SelectItem>
+                  <SelectItem value="series_c" className="text-white">Series C+</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Other Investors (comma separated)</label>
+            <Input value={investors} onChange={(e) => setInvestors(e.target.value)} placeholder="e.g., a16z, Founders Fund" className="bg-slate-950/50 border-slate-700 text-white" />
+          </div>
+          <div className="grid grid-cols-3 gap-4">
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Amount</label>
+              <Input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="1000000" className="bg-slate-950/50 border-slate-700 text-white" />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Currency</label>
+              <Select value={currency} onValueChange={setCurrency}>
+                <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white"><SelectValue /></SelectTrigger>
+                <SelectContent className="bg-slate-900 border-slate-700">
+                  <SelectItem value="NZD" className="text-white">NZD</SelectItem>
+                  <SelectItem value="USD" className="text-white">USD</SelectItem>
+                  <SelectItem value="AUD" className="text-white">AUD</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Sector</label>
+              <Input value={sector} onChange={(e) => setSector(e.target.value)} placeholder="e.g., Fintech" className="bg-slate-950/50 border-slate-700 text-white" />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Source</label>
+            <Input value={source} onChange={(e) => setSource(e.target.value)} placeholder="e.g., TechCrunch, LinkedIn" className="bg-slate-950/50 border-slate-700 text-white" />
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Notes</label>
+            <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Additional notes..." className="bg-slate-950/50 border-slate-700 text-white" />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose} className="text-slate-400">Cancel</Button>
+          <Button onClick={handleSubmit} disabled={loading || !companyName} className="bg-teal-500 hover:bg-teal-400 text-slate-950">
+            {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+            Add Deal
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+// ============== DEAL SCORING PAGE ==============
+const DealScoringPage = () => {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [deal, setDeal] = useState(null);
+  const [scoreHistory, setScoreHistory] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  
+  // Score states
+  const [foundersScore, setFoundersScore] = useState(5);
+  const [productScore, setProductScore] = useState(5);
+  const [tractionScore, setTractionScore] = useState(5);
+  const [moatScore, setMoatScore] = useState(5);
+  const [esgScore, setEsgScore] = useState(5);
+  const [marketScore, setMarketScore] = useState(5);
+  const [notes, setNotes] = useState('');
+
+  useEffect(() => {
+    fetchData();
+  }, [id]);
+
+  const fetchData = async () => {
+    try {
+      const [dealRes, historyRes] = await Promise.all([
+        api.get(`/deals/${id}`),
+        api.get(`/deals/${id}/score-history`)
+      ]);
+      setDeal(dealRes.data);
+      setScoreHistory(historyRes.data);
+      
+      // Set current scores if they exist
+      if (dealRes.data.founders_score) setFoundersScore(dealRes.data.founders_score);
+      if (dealRes.data.product_score) setProductScore(dealRes.data.product_score);
+      if (dealRes.data.traction_score) setTractionScore(dealRes.data.traction_score);
+      if (dealRes.data.moat_score) setMoatScore(dealRes.data.moat_score);
+      if (dealRes.data.esg_score) setEsgScore(dealRes.data.esg_score);
+      if (dealRes.data.market_score) setMarketScore(dealRes.data.market_score);
+    } catch (error) {
+      toast.error('Failed to load deal');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSaveScore = async () => {
+    setSaving(true);
+    try {
+      await api.post(`/deals/${id}/score`, {
+        deal_id: id,
+        founders_score: foundersScore,
+        product_score: productScore,
+        traction_score: tractionScore,
+        moat_score: moatScore,
+        esg_score: esgScore,
+        market_score: marketScore,
+        notes
+      });
+      toast.success('Score saved');
+      setNotes('');
+      fetchData();
+    } catch (error) {
+      toast.error('Failed to save score');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const totalScore = ((foundersScore + productScore + tractionScore + moatScore + esgScore + marketScore) / 6).toFixed(1);
+
+  const scoreCategories = [
+    { name: 'Founders', value: foundersScore, setter: setFoundersScore, color: '#14B8A6' },
+    { name: 'Product', value: productScore, setter: setProductScore, color: '#6366F1' },
+    { name: 'Traction', value: tractionScore, setter: setTractionScore, color: '#F59E0B' },
+    { name: 'Moat', value: moatScore, setter: setMoatScore, color: '#10B981' },
+    { name: 'ESG', value: esgScore, setter: setEsgScore, color: '#8B5CF6' },
+    { name: 'Market', value: marketScore, setter: setMarketScore, color: '#3B82F6' },
+  ];
+
+  const radarData = scoreCategories.map(cat => ({
+    subject: cat.name,
+    score: cat.value,
+    fullMark: 10
+  }));
+
+  if (loading) return <div className="p-8"><Skeleton className="h-96 bg-slate-800" /></div>;
+  if (!deal) return null;
+
+  return (
+    <div className="p-8" data-testid="deal-scoring-page">
+      <div className="flex items-center gap-3 mb-2">
+        <Button variant="ghost" size="sm" onClick={() => navigate('/deals')} className="text-slate-400 hover:text-white">
+          <ArrowRight className="w-4 h-4 mr-1 rotate-180" /> Back
+        </Button>
+      </div>
+      
+      <div className="flex items-center justify-between mb-8">
+        <div>
+          <h1 className="text-3xl font-bold text-white font-['Outfit']">{deal.name}</h1>
+          <p className="text-slate-400 mt-1">{deal.startup_name} • Score Assessment</p>
+        </div>
+        <div className="text-right">
+          <p className="text-4xl font-bold text-teal-400">{totalScore}</p>
+          <p className="text-sm text-slate-400">Overall Score</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Score Input */}
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-white">Score Assessment</CardTitle>
+            <CardDescription className="text-slate-400">Rate each dimension from 1-10</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {scoreCategories.map((cat) => (
+              <div key={cat.name} className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-sm text-slate-400">{cat.name}</label>
+                  <span className="text-lg font-bold" style={{ color: cat.color }}>{cat.value}</span>
+                </div>
+                <input
+                  type="range"
+                  min="1"
+                  max="10"
+                  value={cat.value}
+                  onChange={(e) => cat.setter(parseInt(e.target.value))}
+                  className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer"
+                  style={{ accentColor: cat.color }}
+                />
+              </div>
+            ))}
+            
+            <div className="space-y-2 pt-4">
+              <label className="text-sm text-slate-400">Assessment Notes</label>
+              <Textarea
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Why did you give these scores? What changed?"
+                className="bg-slate-950/50 border-slate-700 text-white"
+              />
+            </div>
+            
+            <Button onClick={handleSaveScore} disabled={saving} className="w-full bg-teal-500 hover:bg-teal-400 text-slate-950">
+              {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+              Save Score
+            </Button>
+          </CardContent>
+        </Card>
+
+        {/* Score History */}
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-white">Score History</CardTitle>
+            <CardDescription className="text-slate-400">Track how scores change over time</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {scoreHistory.length > 0 ? (
+              <div className="space-y-4">
+                <ResponsiveContainer width="100%" height={200}>
+                  <LineChart data={scoreHistory.slice().reverse()}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                    <XAxis dataKey="created_at" tickFormatter={(v) => new Date(v).toLocaleDateString()} stroke="#94A3B8" fontSize={10} />
+                    <YAxis domain={[0, 10]} stroke="#94A3B8" fontSize={12} />
+                    <Tooltip contentStyle={{ backgroundColor: '#1E293B', border: '1px solid #334155', borderRadius: '8px' }} />
+                    <Line type="monotone" dataKey="total_score" stroke="#14B8A6" strokeWidth={2} dot={{ fill: '#14B8A6' }} name="Total" />
+                  </LineChart>
+                </ResponsiveContainer>
+                
+                <ScrollArea className="h-[200px]">
+                  <div className="space-y-2">
+                    {scoreHistory.map((score) => (
+                      <div key={score.score_id} className="p-3 bg-slate-800/50 rounded-lg">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-lg font-bold text-teal-400">{score.total_score?.toFixed(1)}</span>
+                          <span className="text-xs text-slate-500">{new Date(score.created_at).toLocaleDateString()}</span>
+                        </div>
+                        {score.notes && <p className="text-xs text-slate-400">{score.notes}</p>}
+                      </div>
+                    ))}
+                  </div>
+                </ScrollArea>
+              </div>
+            ) : (
+              <div className="text-center py-8 text-slate-500">
+                <Target className="w-12 h-12 mx-auto mb-4 opacity-30" />
+                <p>No score history yet</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+};
+
 // ============== APP ROUTER ==============
 const AppRouter = () => {
   const location = useLocation();
@@ -4958,6 +6003,8 @@ const AppRouter = () => {
       <Route path="/deals" element={<ProtectedRoute><Layout><DealsPage /></Layout></ProtectedRoute>} />
       <Route path="/deals/pipeline" element={<ProtectedRoute><Layout><DealPipelinePage /></Layout></ProtectedRoute>} />
       <Route path="/deals/analytics" element={<ProtectedRoute><Layout><DealAnalyticsPage /></Layout></ProtectedRoute>} />
+      <Route path="/deals/:id/score" element={<ProtectedRoute><Layout><DealScoringPage /></Layout></ProtectedRoute>} />
+      <Route path="/market-deals" element={<ProtectedRoute><Layout><MarketDealsPage /></Layout></ProtectedRoute>} />
       <Route path="/projects" element={<ProtectedRoute><Layout><EntityListPage entityType="project" title="Projects & Ideas" icon={Lightbulb} /></Layout></ProtectedRoute>} />
       <Route path="/projects/:id" element={<ProtectedRoute><Layout><EntityDetailPage /></Layout></ProtectedRoute>} />
       <Route path="/people" element={<ProtectedRoute><Layout><EntityListPage entityType="people" title="People" icon={Users} /></Layout></ProtectedRoute>} />

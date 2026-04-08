@@ -62,6 +62,17 @@ class EntityBase(BaseModel):
     status: str = "active"  # active, inactive, archived, pipeline, idea
     metadata: Dict[str, Any] = {}
     connections: List[str] = []  # List of entity_ids this entity is connected to
+    # Tear Sheet fields
+    relationship_owner_id: Optional[str] = None  # entity_id of person who owns this relationship
+    relationship_strength: int = 3  # 1-5 scale
+    current_value: Optional[float] = None  # Current valuation/value
+    total_invested: Optional[float] = None  # Total we've invested
+    last_contact_date: Optional[datetime] = None
+    investment_thesis: Optional[str] = None
+    key_risks: Optional[str] = None
+    next_steps: Optional[str] = None
+    strategy_review: Optional[str] = None  # AI-generated review
+    strategy_review_date: Optional[datetime] = None
 
 class Entity(EntityBase):
     entity_id: str
@@ -81,6 +92,14 @@ class EntityUpdate(BaseModel):
     status: Optional[str] = None
     metadata: Optional[Dict[str, Any]] = None
     connections: Optional[List[str]] = None
+    # Tear Sheet fields
+    relationship_owner_id: Optional[str] = None
+    relationship_strength: Optional[int] = None
+    current_value: Optional[float] = None
+    total_invested: Optional[float] = None
+    investment_thesis: Optional[str] = None
+    key_risks: Optional[str] = None
+    next_steps: Optional[str] = None
 
 # Tag management models
 class TagBase(BaseModel):
@@ -216,7 +235,7 @@ class DealBase(BaseModel):
     name: str
     fund_id: str  # The fund making the investment
     startup_id: str  # The startup receiving investment
-    deal_type: str = "investment"  # investment, follow_on, exit, write_off
+    deal_type: str = "investment"  # investment, follow_on, exit, write_off, potential
     stage: str = "seed"  # Investment stage: pre_seed, seed, series_a, series_b, etc.
     pipeline_stage: str = "watchlist"  # Pipeline workflow stage
     amount: Optional[float] = None
@@ -227,6 +246,14 @@ class DealBase(BaseModel):
     notes: Optional[str] = None
     team_members: List[str] = []  # entity_ids of people involved in the deal
     priority: str = "medium"  # low, medium, high, urgent
+    # Deal Scoring fields (latest scores)
+    founders_score: Optional[int] = None
+    product_score: Optional[int] = None
+    traction_score: Optional[int] = None
+    moat_score: Optional[int] = None
+    esg_score: Optional[int] = None
+    market_score: Optional[int] = None
+    total_score: Optional[float] = None
 
 class Deal(DealBase):
     deal_id: str
@@ -251,6 +278,12 @@ class DealUpdate(BaseModel):
     notes: Optional[str] = None
     team_members: Optional[List[str]] = None
     priority: Optional[str] = None
+    founders_score: Optional[int] = None
+    product_score: Optional[int] = None
+    traction_score: Optional[int] = None
+    moat_score: Optional[int] = None
+    esg_score: Optional[int] = None
+    market_score: Optional[int] = None
 
 # Weekly Digest models
 class DigestSubscription(BaseModel):
@@ -275,6 +308,114 @@ class NewsAlert(BaseModel):
     relevance_score: float
     created_at: datetime
     is_read: bool = False
+
+# ============== TEAR SHEET / DOCUMENT MODELS ==============
+
+class DocumentBase(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    entity_id: str
+    document_type: str  # file, note, transcript, email, link
+    title: str
+    content: Optional[str] = None  # For notes/transcripts/email content
+    file_url: Optional[str] = None  # For uploaded files
+    external_url: Optional[str] = None  # For external links
+
+class Document(DocumentBase):
+    document_id: str
+    created_by: str
+    created_at: datetime
+
+class DocumentCreate(DocumentBase):
+    pass
+
+class TearSheetUpdate(BaseModel):
+    """Update tear sheet fields on an entity"""
+    relationship_owner_id: Optional[str] = None
+    relationship_strength: Optional[int] = None  # 1-5
+    current_value: Optional[float] = None
+    investment_thesis: Optional[str] = None
+    key_risks: Optional[str] = None
+    next_steps: Optional[str] = None
+
+# ============== DEAL SCORING MODELS ==============
+
+class DealScoreBase(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    founders_score: int = 5  # 1-10
+    product_score: int = 5
+    traction_score: int = 5
+    moat_score: int = 5
+    esg_score: int = 5
+    market_score: int = 5
+    notes: Optional[str] = None
+
+class DealScore(DealScoreBase):
+    score_id: str
+    deal_id: str
+    total_score: float  # Calculated average
+    created_by: str
+    created_at: datetime
+
+class DealScoreCreate(DealScoreBase):
+    deal_id: str
+
+# ============== MARKET DEALS MODELS ==============
+
+class MarketDealBase(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    company_name: str
+    investor_names: List[str] = []  # Can have multiple investors
+    lead_investor: Optional[str] = None
+    amount: Optional[float] = None
+    currency: str = "NZD"
+    stage: str = "seed"  # pre_seed, seed, series_a, series_b, series_c, etc.
+    sector: Optional[str] = None
+    location: Optional[str] = None
+    deal_date: Optional[datetime] = None
+    source: Optional[str] = None  # Where we learned about this deal
+    notes: Optional[str] = None
+    is_portfolio: bool = False  # Is this our deal or just market intel?
+
+class MarketDeal(MarketDealBase):
+    market_deal_id: str
+    created_by: str
+    created_at: datetime
+    updated_at: datetime
+
+class MarketDealCreate(MarketDealBase):
+    pass
+
+class MarketDealUpdate(BaseModel):
+    company_name: Optional[str] = None
+    investor_names: Optional[List[str]] = None
+    lead_investor: Optional[str] = None
+    amount: Optional[float] = None
+    currency: Optional[str] = None
+    stage: Optional[str] = None
+    sector: Optional[str] = None
+    location: Optional[str] = None
+    deal_date: Optional[datetime] = None
+    source: Optional[str] = None
+    notes: Optional[str] = None
+    is_portfolio: Optional[bool] = None
+
+# ============== GLOBAL SEARCH MODELS ==============
+
+class SearchQuery(BaseModel):
+    query: str
+    filters: Optional[Dict[str, Any]] = None  # Optional filters like entity_type, date_range
+
+class SearchResult(BaseModel):
+    result_type: str  # entity, deal, update, connection, market_deal
+    item: Dict[str, Any]
+    relevance: str
+    context: Optional[str] = None
+
+class SearchResponse(BaseModel):
+    query: str
+    answer: str  # AI-generated answer to the query
+    results: List[SearchResult] = []
+    suggested_actions: List[str] = []
 
 class UpdateBase(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -2153,7 +2294,461 @@ async def mark_alert_read(alert_id: str, user: User = Depends(get_current_user))
         raise HTTPException(status_code=404, detail="Alert not found")
     return {"message": "Alert marked as read"}
 
-# ============== SEARCH ==============
+# ============== GLOBAL AI SEARCH ==============
+
+@api_router.post("/search/ai")
+async def ai_search(query: SearchQuery, user: User = Depends(get_current_user)):
+    """AI-powered global search that understands natural language queries"""
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        api_key = os.environ.get("EMERGENT_LLM_KEY")
+        if not api_key:
+            raise HTTPException(status_code=500, detail="API key not configured")
+        
+        # Gather all data for context
+        entities = await db.entities.find({}, {"_id": 0}).to_list(200)
+        deals = await db.deals.find({}, {"_id": 0}).to_list(100)
+        connections = await db.connections.find({}, {"_id": 0}).to_list(200)
+        updates = await db.updates.find({}, {"_id": 0}).sort("created_at", -1).to_list(50)
+        market_deals = await db.market_deals.find({}, {"_id": 0}).to_list(100)
+        
+        # Build context
+        context = f"""
+You are a helpful CRM assistant for Nexus Fund, a government-backed startup fund.
+Answer the user's question based on this database information:
+
+ENTITIES ({len(entities)} total):
+{[{'name': e.get('name'), 'type': e.get('entity_type'), 'tier': e.get('tier'), 'status': e.get('status'), 'tags': e.get('tags', []), 'description': e.get('description', '')[:200]} for e in entities[:50]]}
+
+DEALS ({len(deals)} total):
+{[{'name': d.get('name'), 'startup': d.get('startup_name'), 'fund': d.get('fund_name'), 'stage': d.get('stage'), 'pipeline': d.get('pipeline_stage'), 'amount': d.get('amount')} for d in deals[:30]]}
+
+CONNECTIONS ({len(connections)} total):
+{[{'from': c.get('from_entity_id'), 'to': c.get('to_entity_id'), 'type': c.get('relationship_type'), 'strength': c.get('strength')} for c in connections[:30]]}
+
+MARKET DEALS ({len(market_deals)} total):
+{[{'company': m.get('company_name'), 'investors': m.get('investor_names'), 'stage': m.get('stage'), 'amount': m.get('amount')} for m in market_deals[:30]]}
+
+RECENT UPDATES:
+{[{'entity': u.get('entity_id'), 'type': u.get('update_type'), 'summary': u.get('summary', u.get('content', '')[:100])} for u in updates[:20]]}
+
+Provide a helpful, detailed answer. If you find relevant entities, list them. Suggest follow-up actions if appropriate.
+"""
+        
+        chat = LlmChat(
+            api_key=api_key,
+            session_id=f"search_{uuid.uuid4().hex[:8]}",
+            model="gpt-5.2",
+            system_message=context
+        )
+        
+        response = await asyncio.to_thread(lambda: chat.send_message(
+            UserMessage(text=query.query)
+        ))
+        
+        # Also do a text search for results
+        search_results = []
+        
+        # Search entities
+        for e in entities:
+            if query.query.lower() in str(e).lower():
+                search_results.append({
+                    "result_type": "entity",
+                    "item": e,
+                    "relevance": "high" if query.query.lower() in e.get("name", "").lower() else "medium"
+                })
+        
+        # Search deals
+        for d in deals:
+            if query.query.lower() in str(d).lower():
+                search_results.append({
+                    "result_type": "deal",
+                    "item": d,
+                    "relevance": "high" if query.query.lower() in d.get("name", "").lower() else "medium"
+                })
+        
+        return {
+            "query": query.query,
+            "answer": response,
+            "results": search_results[:20],
+            "suggested_actions": []
+        }
+        
+    except Exception as e:
+        logger.error(f"AI search error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+# ============== TEAR SHEET & DOCUMENTS ==============
+
+@api_router.get("/entities/{entity_id}/tearsheet")
+async def get_entity_tearsheet(entity_id: str, user: User = Depends(get_current_user)):
+    """Get comprehensive tear sheet for an entity"""
+    entity = await db.entities.find_one({"entity_id": entity_id}, {"_id": 0})
+    if not entity:
+        raise HTTPException(status_code=404, detail="Entity not found")
+    
+    # Get related deals
+    deals = await db.deals.find(
+        {"$or": [{"startup_id": entity_id}, {"fund_id": entity_id}]},
+        {"_id": 0}
+    ).to_list(50)
+    
+    # Get documents
+    documents = await db.documents.find({"entity_id": entity_id}, {"_id": 0}).sort("created_at", -1).to_list(50)
+    
+    # Get updates
+    updates = await db.updates.find({"entity_id": entity_id}, {"_id": 0}).sort("created_at", -1).to_list(20)
+    
+    # Get connections
+    connections = await db.connections.find(
+        {"$or": [{"from_entity_id": entity_id}, {"to_entity_id": entity_id}]},
+        {"_id": 0}
+    ).to_list(50)
+    
+    # Get relationship owner details
+    owner = None
+    if entity.get("relationship_owner_id"):
+        owner = await db.entities.find_one(
+            {"entity_id": entity.get("relationship_owner_id")},
+            {"_id": 0, "entity_id": 1, "name": 1}
+        )
+    
+    # Calculate total invested from deals
+    total_invested = sum(d.get("amount", 0) or 0 for d in deals if d.get("pipeline_stage") == "post_completion")
+    
+    return {
+        "entity": entity,
+        "relationship_owner": owner,
+        "total_invested": total_invested,
+        "deals": deals,
+        "documents": documents,
+        "recent_updates": updates,
+        "connections": connections,
+        "connection_count": len(connections),
+        "deal_count": len(deals)
+    }
+
+@api_router.post("/entities/{entity_id}/strategy-review")
+async def generate_strategy_review(entity_id: str, user: User = Depends(get_current_user)):
+    """Generate AI strategy review for an entity"""
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        api_key = os.environ.get("EMERGENT_LLM_KEY")
+        if not api_key:
+            raise HTTPException(status_code=500, detail="API key not configured")
+        
+        entity = await db.entities.find_one({"entity_id": entity_id}, {"_id": 0})
+        if not entity:
+            raise HTTPException(status_code=404, detail="Entity not found")
+        
+        # Get all related data
+        deals = await db.deals.find(
+            {"$or": [{"startup_id": entity_id}, {"fund_id": entity_id}]},
+            {"_id": 0}
+        ).to_list(20)
+        
+        updates = await db.updates.find({"entity_id": entity_id}, {"_id": 0}).sort("created_at", -1).to_list(20)
+        
+        context = f"""
+Analyze this portfolio company and provide a strategic investment review:
+
+COMPANY: {entity.get('name')}
+TYPE: {entity.get('entity_type')}
+DESCRIPTION: {entity.get('description')}
+TIER: {entity.get('tier')} (1=highest priority, 5=lowest)
+STATUS: {entity.get('status')}
+TAGS: {entity.get('tags')}
+INVESTMENT THESIS: {entity.get('investment_thesis', 'Not documented')}
+KEY RISKS: {entity.get('key_risks', 'Not documented')}
+
+DEALS ({len(deals)}):
+{[{'name': d.get('name'), 'stage': d.get('stage'), 'amount': d.get('amount'), 'status': d.get('pipeline_stage')} for d in deals]}
+
+RECENT UPDATES ({len(updates)}):
+{[{'type': u.get('update_type'), 'summary': u.get('summary', u.get('content', '')[:200]), 'date': u.get('created_at')} for u in updates[:10]]}
+
+Provide:
+1. Overall assessment of progress against investment thesis
+2. Key achievements and milestones
+3. Areas of concern or risk
+4. Recommended next steps
+5. Relationship health assessment
+"""
+        
+        chat = LlmChat(
+            api_key=api_key,
+            session_id=f"strategy_{uuid.uuid4().hex[:8]}",
+            model="gpt-5.2",
+            system_message="You are an experienced venture capital analyst. Provide concise, actionable investment reviews."
+        )
+        
+        review = await asyncio.to_thread(lambda: chat.send_message(
+            UserMessage(text=context)
+        ))
+        
+        # Save the review
+        now = datetime.now(timezone.utc).isoformat()
+        await db.entities.update_one(
+            {"entity_id": entity_id},
+            {"$set": {"strategy_review": review, "strategy_review_date": now, "updated_at": now}}
+        )
+        
+        return {"review": review, "generated_at": now}
+        
+    except Exception as e:
+        logger.error(f"Strategy review error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.post("/entities/{entity_id}/documents")
+async def add_document(entity_id: str, document: DocumentCreate, user: User = Depends(get_current_user)):
+    """Add a document to an entity"""
+    entity = await db.entities.find_one({"entity_id": entity_id})
+    if not entity:
+        raise HTTPException(status_code=404, detail="Entity not found")
+    
+    now = datetime.now(timezone.utc)
+    doc = {
+        "document_id": f"doc_{uuid.uuid4().hex[:12]}",
+        "entity_id": entity_id,
+        "document_type": document.document_type,
+        "title": document.title,
+        "content": document.content,
+        "file_url": document.file_url,
+        "external_url": document.external_url,
+        "created_by": user.user_id,
+        "created_at": now.isoformat()
+    }
+    await db.documents.insert_one(doc)
+    
+    # Update last contact date
+    await db.entities.update_one(
+        {"entity_id": entity_id},
+        {"$set": {"last_contact_date": now.isoformat(), "updated_at": now.isoformat()}}
+    )
+    
+    doc.pop("_id", None)
+    return doc
+
+@api_router.get("/entities/{entity_id}/documents")
+async def get_entity_documents(entity_id: str, user: User = Depends(get_current_user)):
+    """Get all documents for an entity"""
+    documents = await db.documents.find({"entity_id": entity_id}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return documents
+
+@api_router.delete("/documents/{document_id}")
+async def delete_document(document_id: str, user: User = Depends(get_current_user)):
+    """Delete a document"""
+    result = await db.documents.delete_one({"document_id": document_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return {"message": "Document deleted"}
+
+# ============== DEAL SCORING ==============
+
+@api_router.post("/deals/{deal_id}/score")
+async def score_deal(deal_id: str, score: DealScoreCreate, user: User = Depends(get_current_user)):
+    """Add a score assessment to a deal"""
+    deal = await db.deals.find_one({"deal_id": deal_id})
+    if not deal:
+        raise HTTPException(status_code=404, detail="Deal not found")
+    
+    # Calculate total score (average)
+    scores = [score.founders_score, score.product_score, score.traction_score, 
+              score.moat_score, score.esg_score, score.market_score]
+    total_score = sum(scores) / len(scores)
+    
+    now = datetime.now(timezone.utc)
+    
+    # Save to score history
+    score_entry = {
+        "score_id": f"score_{uuid.uuid4().hex[:12]}",
+        "deal_id": deal_id,
+        "founders_score": score.founders_score,
+        "product_score": score.product_score,
+        "traction_score": score.traction_score,
+        "moat_score": score.moat_score,
+        "esg_score": score.esg_score,
+        "market_score": score.market_score,
+        "total_score": total_score,
+        "notes": score.notes,
+        "created_by": user.user_id,
+        "created_at": now.isoformat()
+    }
+    await db.deal_scores.insert_one(score_entry)
+    
+    # Update deal with latest scores
+    await db.deals.update_one(
+        {"deal_id": deal_id},
+        {"$set": {
+            "founders_score": score.founders_score,
+            "product_score": score.product_score,
+            "traction_score": score.traction_score,
+            "moat_score": score.moat_score,
+            "esg_score": score.esg_score,
+            "market_score": score.market_score,
+            "total_score": total_score,
+            "updated_at": now.isoformat()
+        }}
+    )
+    
+    score_entry.pop("_id", None)
+    return score_entry
+
+@api_router.get("/deals/{deal_id}/score-history")
+async def get_deal_score_history(deal_id: str, user: User = Depends(get_current_user)):
+    """Get score history for a deal to track changes over time"""
+    scores = await db.deal_scores.find(
+        {"deal_id": deal_id},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(50)
+    return scores
+
+# ============== COMPANY-DEAL LINKING ==============
+
+@api_router.get("/entities/{entity_id}/deals")
+async def get_entity_deals(entity_id: str, include_potential: bool = True, user: User = Depends(get_current_user)):
+    """Get all deals linked to an entity (as startup or fund)"""
+    query = {"$or": [{"startup_id": entity_id}, {"fund_id": entity_id}]}
+    if not include_potential:
+        query["deal_type"] = {"$ne": "potential"}
+    
+    deals = await db.deals.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return deals
+
+# ============== MARKET DEALS ==============
+
+@api_router.post("/market-deals")
+async def create_market_deal(deal: MarketDealCreate, user: User = Depends(get_current_user)):
+    """Create a market deal record"""
+    now = datetime.now(timezone.utc)
+    deal_doc = {
+        "market_deal_id": f"mkt_{uuid.uuid4().hex[:12]}",
+        **deal.model_dump(),
+        "deal_date": deal.deal_date.isoformat() if deal.deal_date else None,
+        "created_by": user.user_id,
+        "created_at": now.isoformat(),
+        "updated_at": now.isoformat()
+    }
+    await db.market_deals.insert_one(deal_doc)
+    deal_doc.pop("_id", None)
+    return deal_doc
+
+@api_router.get("/market-deals")
+async def get_market_deals(
+    stage: Optional[str] = None,
+    sector: Optional[str] = None,
+    investor: Optional[str] = None,
+    user: User = Depends(get_current_user)
+):
+    """Get market deals with optional filtering"""
+    query = {}
+    if stage:
+        query["stage"] = stage
+    if sector:
+        query["sector"] = {"$regex": sector, "$options": "i"}
+    if investor:
+        query["$or"] = [
+            {"investor_names": {"$regex": investor, "$options": "i"}},
+            {"lead_investor": {"$regex": investor, "$options": "i"}}
+        ]
+    
+    deals = await db.market_deals.find(query, {"_id": 0}).sort("created_at", -1).to_list(200)
+    return deals
+
+@api_router.get("/market-deals/{deal_id}")
+async def get_market_deal(deal_id: str, user: User = Depends(get_current_user)):
+    """Get a specific market deal"""
+    deal = await db.market_deals.find_one({"market_deal_id": deal_id}, {"_id": 0})
+    if not deal:
+        raise HTTPException(status_code=404, detail="Market deal not found")
+    return deal
+
+@api_router.patch("/market-deals/{deal_id}")
+async def update_market_deal(deal_id: str, update: MarketDealUpdate, user: User = Depends(get_current_user)):
+    """Update a market deal"""
+    update_data = {k: v for k, v in update.model_dump().items() if v is not None}
+    update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    
+    if "deal_date" in update_data and isinstance(update_data["deal_date"], datetime):
+        update_data["deal_date"] = update_data["deal_date"].isoformat()
+    
+    result = await db.market_deals.update_one({"market_deal_id": deal_id}, {"$set": update_data})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Market deal not found")
+    
+    deal = await db.market_deals.find_one({"market_deal_id": deal_id}, {"_id": 0})
+    return deal
+
+@api_router.delete("/market-deals/{deal_id}")
+async def delete_market_deal(deal_id: str, user: User = Depends(get_current_user)):
+    """Delete a market deal"""
+    result = await db.market_deals.delete_one({"market_deal_id": deal_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Market deal not found")
+    return {"message": "Market deal deleted"}
+
+@api_router.get("/market-deals/analytics/summary")
+async def get_market_analytics(user: User = Depends(get_current_user)):
+    """Get analytics on market deals - who's doing the most deals"""
+    deals = await db.market_deals.find({}, {"_id": 0}).to_list(500)
+    
+    # Investor activity
+    investor_stats = {}
+    for deal in deals:
+        for investor in deal.get("investor_names", []):
+            if investor not in investor_stats:
+                investor_stats[investor] = {"total_deals": 0, "by_stage": {}, "total_amount": 0}
+            investor_stats[investor]["total_deals"] += 1
+            stage = deal.get("stage", "unknown")
+            investor_stats[investor]["by_stage"][stage] = investor_stats[investor]["by_stage"].get(stage, 0) + 1
+            investor_stats[investor]["total_amount"] += deal.get("amount", 0) or 0
+    
+    # Sort by total deals
+    top_investors = sorted(
+        [{"name": k, **v} for k, v in investor_stats.items()],
+        key=lambda x: x["total_deals"],
+        reverse=True
+    )[:20]
+    
+    # Stage distribution
+    stage_distribution = {}
+    for deal in deals:
+        stage = deal.get("stage", "unknown")
+        if stage not in stage_distribution:
+            stage_distribution[stage] = {"count": 0, "total_amount": 0}
+        stage_distribution[stage]["count"] += 1
+        stage_distribution[stage]["total_amount"] += deal.get("amount", 0) or 0
+    
+    # Sector distribution
+    sector_distribution = {}
+    for deal in deals:
+        sector = deal.get("sector", "Unknown")
+        if sector:
+            if sector not in sector_distribution:
+                sector_distribution[sector] = {"count": 0, "total_amount": 0}
+            sector_distribution[sector]["count"] += 1
+            sector_distribution[sector]["total_amount"] += deal.get("amount", 0) or 0
+    
+    # Monthly trend
+    monthly_trend = {}
+    for deal in deals:
+        if deal.get("deal_date"):
+            month = deal["deal_date"][:7]  # YYYY-MM
+            if month not in monthly_trend:
+                monthly_trend[month] = {"count": 0, "total_amount": 0}
+            monthly_trend[month]["count"] += 1
+            monthly_trend[month]["total_amount"] += deal.get("amount", 0) or 0
+    
+    return {
+        "total_deals": len(deals),
+        "total_amount": sum(d.get("amount", 0) or 0 for d in deals),
+        "top_investors": top_investors,
+        "stage_distribution": stage_distribution,
+        "sector_distribution": sector_distribution,
+        "monthly_trend": dict(sorted(monthly_trend.items()))
+    }
+
+# ============== SIMPLE SEARCH ==============
 
 @api_router.get("/search")
 async def search_all(q: str, user: User = Depends(get_current_user)):
