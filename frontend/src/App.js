@@ -6,7 +6,7 @@ import axios from "axios";
 import "@/App.css";
 
 // DnD Kit for drag and drop
-import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragOverlay } from '@dnd-kit/core';
+import { DndContext, rectIntersection, KeyboardSensor, PointerSensor, useSensor, useSensors, DragOverlay, useDroppable } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 
@@ -4114,9 +4114,14 @@ const DraggableDealCard = ({ deal, entities }) => {
 };
 
 // ============== PIPELINE COLUMN ==============
-const PipelineColumn = ({ stage, deals, entities, onDrop }) => {
+const PipelineColumn = ({ stage, deals, entities }) => {
   const stageDeals = deals.filter(d => d.pipeline_stage === stage.id);
   const totalValue = stageDeals.reduce((sum, d) => sum + (d.amount || 0), 0);
+
+  // Make the column a droppable target
+  const { setNodeRef, isOver } = useDroppable({
+    id: stage.id,
+  });
 
   return (
     <div className="flex-shrink-0 w-72">
@@ -4140,15 +4145,20 @@ const PipelineColumn = ({ stage, deals, entities, onDrop }) => {
           </p>
         )}
       </div>
-      <div className="bg-slate-900/50 rounded-b-lg p-2 min-h-[400px] max-h-[600px] overflow-y-auto border border-slate-800 border-t-0">
+      <div 
+        ref={setNodeRef}
+        className={`bg-slate-900/50 rounded-b-lg p-2 min-h-[400px] max-h-[600px] overflow-y-auto border border-t-0 transition-all ${
+          isOver ? 'border-teal-500 bg-teal-500/10' : 'border-slate-800'
+        }`}
+      >
         <SortableContext items={stageDeals.map(d => d.deal_id)} strategy={verticalListSortingStrategy}>
           {stageDeals.map(deal => (
             <DraggableDealCard key={deal.deal_id} deal={deal} entities={entities} />
           ))}
         </SortableContext>
         {stageDeals.length === 0 && (
-          <div className="text-center py-8 text-slate-500 text-xs">
-            Drop deals here
+          <div className={`text-center py-8 text-xs ${isOver ? 'text-teal-400' : 'text-slate-500'}`}>
+            {isOver ? 'Drop here!' : 'Drop deals here'}
           </div>
         )}
       </div>
@@ -4207,20 +4217,21 @@ const DealPipelinePage = () => {
     const draggedDeal = deals.find(d => d.deal_id === active.id);
     if (!draggedDeal) return;
 
-    // Find the target stage from the over element
-    // Check if dropped on another deal card to find its stage
-    const overDeal = deals.find(d => d.deal_id === over.id);
-    let targetStage = overDeal?.pipeline_stage;
+    let targetStage = null;
 
-    // If dropped on empty column area, we need different handling
-    if (!targetStage && over.id) {
-      // The over.id might be the stage id if using droppable
-      const stageMatch = PIPELINE_STAGES.find(s => s.id === over.id);
-      if (stageMatch) {
-        targetStage = stageMatch.id;
+    // Check if dropped on a column (droppable area)
+    const stageMatch = PIPELINE_STAGES.find(s => s.id === over.id);
+    if (stageMatch) {
+      targetStage = stageMatch.id;
+    } else {
+      // Check if dropped on another deal card - get its stage
+      const overDeal = deals.find(d => d.deal_id === over.id);
+      if (overDeal) {
+        targetStage = overDeal.pipeline_stage;
       }
     }
 
+    // If no valid target or same stage, do nothing
     if (!targetStage || draggedDeal.pipeline_stage === targetStage) return;
 
     // Optimistically update UI
@@ -4320,7 +4331,7 @@ const DealPipelinePage = () => {
       ) : (
         <DndContext
           sensors={sensors}
-          collisionDetection={closestCenter}
+          collisionDetection={rectIntersection}
           onDragStart={handleDragStart}
           onDragEnd={handleDragEnd}
           onDragOver={handleDragOver}
