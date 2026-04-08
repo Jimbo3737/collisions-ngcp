@@ -2414,7 +2414,7 @@ const EntityListPage = ({ entityType, title, icon: Icon }) => {
                 className={`bg-slate-900/50 border-slate-800 hover:border-teal-500/30 transition-all cursor-pointer group relative ${
                   selectedEntities.includes(entity.entity_id) ? 'ring-2 ring-teal-500' : ''
                 }`}
-                onClick={() => selectionMode ? toggleEntitySelection(entity.entity_id) : navigate(`/${entityType}/${entity.entity_id}`)}
+                onClick={() => selectionMode ? toggleEntitySelection(entity.entity_id) : navigate(`/${entityType === 'people' ? 'people' : entityType + 's'}/${entity.entity_id}`)}
                 data-testid={`entity-card-${entity.entity_id}`}
               >
                 {selectionMode && (
