@@ -17,7 +17,7 @@ Build a CRM system for a government-backed startup fund investing directly from 
 - Chatbot for natural language portfolio exploration
 - Contact tiering for prioritization
 
-## What's Been Implemented (22 Mar 2026)
+## What's Been Implemented (08 Apr 2026)
 
 ### Backend (FastAPI + MongoDB)
 - User authentication via Emergent Google OAuth
@@ -35,6 +35,13 @@ Build a CRM system for a government-backed startup fund investing directly from 
 - **Deals/Investments** - Full CRUD for tracking investment deals between funds and startups
 - **Weekly Digest** - Email digest subscription and sending via Resend API
 - **News Scanning** - AI-powered news alerts for portfolio companies
+- **Deal Pipeline (Kanban)** - Drag-drop deals through 9 stages with move endpoint
+- **Deal Analytics** - Pipeline distribution, monthly trends, fund performance metrics
+- **AI Global Search** - Natural language search across all CRM data (POST /api/search/ai)
+- **Tear Sheet** - Comprehensive entity view with key metrics, relationships, and AI strategy review
+- **Deal Scoring** - Rate deals on 6 dimensions (Founders, Product, Traction, Moat, ESG, Market) with history
+- **Document Management** - Add notes, transcripts, emails, links to entities
+- **Market Deals** - Track deals in the market for competitive intelligence and investor activity analysis
 
 ### Frontend (React + Tailwind + Shadcn)
 - Landing page with hero section
@@ -51,6 +58,12 @@ Build a CRM system for a government-backed startup fund investing directly from 
 - Bulk tagging functionality
 - Filtering and sorting on all entity lists
 - **Deals Page** - Track investments with fund/startup connections, amounts, and stages
+- **Deal Pipeline Board** - Kanban-style drag-drop between 9 stages
+- **Deal Analytics Dashboard** - Charts showing pipeline, trends, fund performance
+- **Global Search** - ⌘K shortcut to search anything with AI-powered results
+- **Tear Sheet Tab** - Key metrics, relationship strength, investment thesis, AI strategy review
+- **Deal Scoring Page** - Score sliders (1-10), history chart, assessment notes
+- **Market Deals Page** - Track market deals, top investors chart, filter by stage
 
 ### Integrations
 - OpenAI GPT-5.2 for text analysis and chatbot
@@ -102,6 +115,11 @@ Build a CRM system for a government-backed startup fund investing directly from 
 - [x] News Scanning for portfolio
 - [x] **Deal Pipeline Kanban Board** - Drag-drop deals through 9 stages
 - [x] **Deal Analytics Dashboard** - Investment trends, pipeline distribution, fund performance
+- [x] **AI Global Search** - ⌘K to search anything with natural language
+- [x] **Tear Sheets** - Key metrics, relationship owner/strength, current value, AI strategy review
+- [x] **Deal Scoring** - 6 dimensions (Founders, Product, Traction, Moat, ESG, Market) with history tracking
+- [x] **Company-Deal Linking** - View all deals on entity pages
+- [x] **Market Deals Tracking** - Track deals in the market, analyze investor activity
 
 ### P1 - High Priority (Next Phase)
 - [ ] Microsoft Azure AD SSO
@@ -109,6 +127,7 @@ Build a CRM system for a government-backed startup fund investing directly from 
 - [ ] Companies Office NZ API integration
 - [ ] Push notifications for reminders
 - [ ] Entity edit modal
+- [ ] File uploads for documents (beyond notes/links)
 
 ### P2 - Medium Priority
 - [ ] Advanced network graph (force-directed)
