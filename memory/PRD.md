@@ -25,7 +25,7 @@ Build a CRM system for NZGCP, a government-backed startup fund investing directl
 - Chatbot for natural language portfolio exploration
 - Contact tiering for prioritization
 
-## What's Been Implemented (08 Apr 2026)
+## What's Been Implemented (09 Apr 2026)
 
 ### Backend (FastAPI + MongoDB)
 - User authentication via Emergent Google OAuth
@@ -50,6 +50,9 @@ Build a CRM system for NZGCP, a government-backed startup fund investing directl
 - **Deal Scoring** - Rate deals on 6 dimensions (Founders, Product, Traction, Moat, ESG, Market) with history
 - **Document Management** - Add notes, transcripts, emails, links to entities
 - **Market Deals** - Track deals in the market for competitive intelligence and investor activity analysis
+- **Competitive Benchmarking** - Deal velocity and conversion rates vs industry benchmarks (GET /api/benchmarking/performance)
+- **Graduation Rates** - Portfolio company stage progression tracking (GET /api/graduation/rates, POST /api/graduation/record)
+- **Scheduled Reports** - GPT-powered report generation with 6 templates and Resend email delivery (GET/POST /api/reports/*)
 
 ### Frontend (React + Tailwind + Shadcn)
 - Landing page with hero section
@@ -72,6 +75,8 @@ Build a CRM system for NZGCP, a government-backed startup fund investing directl
 - **Tear Sheet Tab** - Key metrics, relationship strength, investment thesis, AI strategy review
 - **Deal Scoring Page** - Score sliders (1-10), history chart, assessment notes
 - **Market Deals Page** - Track market deals, top investors chart, filter by stage
+- **Benchmarking Page** - /benchmarking with velocity charts, conversion rate comparisons vs industry benchmarks
+- **Scheduled Reports Page** - /reports with report templates, scheduled reports list, create modal with GPT generation
 
 ### Integrations
 - OpenAI GPT-5.2 for text analysis and chatbot
@@ -128,6 +133,9 @@ Build a CRM system for NZGCP, a government-backed startup fund investing directl
 - [x] **Deal Scoring** - 6 dimensions (Founders, Product, Traction, Moat, ESG, Market) with history tracking
 - [x] **Company-Deal Linking** - View all deals on entity pages
 - [x] **Market Deals Tracking** - Track deals in the market, analyze investor activity
+- [x] **Competitive Benchmarking** - Deal velocity metrics (days per stage) and conversion rates vs industry benchmarks
+- [x] **Graduation Rates Tracking** - Track portfolio company progression (seed→series_a→series_b) with avg time to graduate
+- [x] **Scheduled GPT Reports** - 6 report templates (top_movers, new_deals, slow_deals, portfolio_summary, graduation_report, team_activity) with email delivery via Resend
 
 ### P1 - High Priority (Next Phase)
 - [ ] Microsoft Azure AD SSO
