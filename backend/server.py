@@ -230,6 +230,19 @@ PIPELINE_STAGES = [
     "lost"              # Lost / Declined
 ]
 
+# Origination sources for deals
+ORIGINATION_SOURCES = [
+    "inbound",          # Came to us directly
+    "referral_portfolio", # Referred by portfolio company
+    "referral_investor",  # Referred by co-investor
+    "referral_network",   # Personal network referral
+    "event",             # Met at event/conference
+    "accelerator",       # From accelerator program
+    "cold_outreach",     # We reached out
+    "fund_of_funds",     # Via fund of funds
+    "other"
+]
+
 class DealBase(BaseModel):
     model_config = ConfigDict(extra="ignore")
     name: str
@@ -245,6 +258,9 @@ class DealBase(BaseModel):
     status: str = "active"  # pipeline, active, closed, exited
     notes: Optional[str] = None
     team_members: List[str] = []  # entity_ids of people involved in the deal
+    deal_lead_id: Optional[str] = None  # Primary person responsible for this deal
+    origination_source: str = "inbound"  # Where did this deal come from
+    referrer_name: Optional[str] = None  # Who referred (if referral)
     priority: str = "medium"  # low, medium, high, urgent
     # Deal Scoring fields (latest scores)
     founders_score: Optional[int] = None
@@ -259,9 +275,11 @@ class Deal(DealBase):
     deal_id: str
     startup_name: Optional[str] = None
     fund_name: Optional[str] = None
+    deal_lead_name: Optional[str] = None
     created_by: str
     created_at: datetime
     updated_at: datetime
+    stage_history: List[Dict[str, Any]] = []  # Track stage transitions for velocity
 
 class DealCreate(DealBase):
     pass
@@ -277,6 +295,9 @@ class DealUpdate(BaseModel):
     status: Optional[str] = None
     notes: Optional[str] = None
     team_members: Optional[List[str]] = None
+    deal_lead_id: Optional[str] = None
+    origination_source: Optional[str] = None
+    referrer_name: Optional[str] = None
     priority: Optional[str] = None
     founders_score: Optional[int] = None
     product_score: Optional[int] = None
@@ -1413,7 +1434,7 @@ async def chat_with_crm(message: ChatMessage, user: User = Depends(get_current_u
             to_name = entity_map.get(c["to_entity_id"], "Unknown")
             connection_summaries.append(f"- {from_name} -> {to_name} ({c['relationship_type']})")
         
-        system_prompt = f"""You are a helpful assistant for a government startup fund CRM called Nexus Fund.
+        system_prompt = f"""You are a helpful assistant for NZGCP's portfolio CRM called Collisions.
 You help users discover people, startups, projects, and connections in their portfolio.
 Be conversational and friendly. When users ask about people or entities, provide relevant information and suggest connections.
 
@@ -1750,6 +1771,13 @@ async def create_deal(deal: DealCreate, user: User = Depends(get_current_user)):
     if not fund or not startup:
         raise HTTPException(status_code=404, detail="Fund or startup not found")
     
+    # Get deal lead name if provided
+    deal_lead_name = None
+    if deal.deal_lead_id:
+        deal_lead = await db.entities.find_one({"entity_id": deal.deal_lead_id})
+        if deal_lead:
+            deal_lead_name = deal_lead.get("name")
+
     deal_doc = {
         "deal_id": deal_id,
         "name": deal.name,
@@ -1767,10 +1795,17 @@ async def create_deal(deal: DealCreate, user: User = Depends(get_current_user)):
         "status": deal.status,
         "notes": deal.notes,
         "team_members": deal.team_members,
+        "deal_lead_id": deal.deal_lead_id,
+        "deal_lead_name": deal_lead_name,
+        "origination_source": deal.origination_source,
+        "referrer_name": deal.referrer_name,
         "priority": deal.priority,
         "created_by": user.user_id,
         "created_at": now.isoformat(),
-        "updated_at": now.isoformat()
+        "updated_at": now.isoformat(),
+        "stage_history": [
+            {"stage": deal.pipeline_stage, "entered_at": now.isoformat(), "by": user.user_id}
+        ]
     }
     await db.deals.insert_one(deal_doc)
     
@@ -1867,14 +1902,19 @@ async def delete_deal(deal_id: str, user: User = Depends(get_current_user)):
 
 @api_router.patch("/deals/{deal_id}/move")
 async def move_deal_stage(deal_id: str, pipeline_stage: str, user: User = Depends(get_current_user)):
-    """Move a deal to a new pipeline stage (for Kanban drag-drop)"""
+    """Move a deal to a new pipeline stage (for Kanban drag-drop) - tracks velocity"""
     if pipeline_stage not in PIPELINE_STAGES:
         raise HTTPException(status_code=400, detail=f"Invalid pipeline stage. Must be one of: {PIPELINE_STAGES}")
     
     now = datetime.now(timezone.utc).isoformat()
+    
+    # Add to stage history for velocity tracking
     result = await db.deals.update_one(
         {"deal_id": deal_id},
-        {"$set": {"pipeline_stage": pipeline_stage, "updated_at": now}}
+        {
+            "$set": {"pipeline_stage": pipeline_stage, "updated_at": now},
+            "$push": {"stage_history": {"stage": pipeline_stage, "entered_at": now, "by": user.user_id}}
+        }
     )
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Deal not found")
@@ -1978,6 +2018,180 @@ async def get_deals_analytics(user: User = Depends(get_current_user)):
         "deal_types": deal_types,
         "monthly_trend": monthly_trend,
         "pipeline_stages": PIPELINE_STAGES
+    }
+
+@api_router.get("/dashboard/analytics")
+async def get_dashboard_analytics(user: User = Depends(get_current_user)):
+    """Get comprehensive dashboard analytics - portfolio value, team performance, funnel, velocity"""
+    
+    now = datetime.now(timezone.utc)
+    year_start = now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+    
+    # Get all data
+    deals = await db.deals.find({}, {"_id": 0}).to_list(500)
+    entities = await db.entities.find({}, {"_id": 0}).to_list(500)
+    
+    # ========== PORTFOLIO VALUE VS COST ==========
+    portfolio_deals = [d for d in deals if d.get("pipeline_stage") == "post_completion"]
+    total_invested = sum(d.get("amount", 0) or 0 for d in portfolio_deals)
+    total_current_value = sum(
+        entities_dict.get(d.get("startup_id"), {}).get("current_value", d.get("amount", 0) or 0)
+        for d in portfolio_deals
+        for entities_dict in [{ e["entity_id"]: e for e in entities }]
+    )
+    
+    # ========== DEALS THIS YEAR ==========
+    deals_this_year = [
+        d for d in deals 
+        if d.get("created_at") and d.get("created_at") >= year_start.isoformat()
+    ]
+    
+    # ========== FUNNEL / PIPELINE STAGES ==========
+    funnel_data = []
+    for stage in PIPELINE_STAGES:
+        stage_deals = [d for d in deals if d.get("pipeline_stage") == stage]
+        funnel_data.append({
+            "stage": stage,
+            "label": stage.replace("_", " ").title(),
+            "count": len(stage_deals),
+            "value": sum(d.get("amount", 0) or 0 for d in stage_deals)
+        })
+    
+    # ========== TEAM LEADERBOARD ==========
+    team_stats = {}
+    for deal in deals:
+        # Count by deal lead
+        lead_id = deal.get("deal_lead_id")
+        if lead_id:
+            if lead_id not in team_stats:
+                lead_entity = next((e for e in entities if e.get("entity_id") == lead_id), None)
+                team_stats[lead_id] = {
+                    "entity_id": lead_id,
+                    "name": lead_entity.get("name") if lead_entity else "Unknown",
+                    "deals_as_lead": 0,
+                    "deals_in_team": 0,
+                    "total_value": 0,
+                    "completed_deals": 0,
+                    "deals_this_year": 0
+                }
+            team_stats[lead_id]["deals_as_lead"] += 1
+            team_stats[lead_id]["total_value"] += deal.get("amount", 0) or 0
+            if deal.get("pipeline_stage") == "post_completion":
+                team_stats[lead_id]["completed_deals"] += 1
+            if deal.get("created_at") and deal.get("created_at") >= year_start.isoformat():
+                team_stats[lead_id]["deals_this_year"] += 1
+        
+        # Count team members
+        for member_id in deal.get("team_members", []):
+            if member_id not in team_stats:
+                member_entity = next((e for e in entities if e.get("entity_id") == member_id), None)
+                team_stats[member_id] = {
+                    "entity_id": member_id,
+                    "name": member_entity.get("name") if member_entity else "Unknown",
+                    "deals_as_lead": 0,
+                    "deals_in_team": 0,
+                    "total_value": 0,
+                    "completed_deals": 0,
+                    "deals_this_year": 0
+                }
+            team_stats[member_id]["deals_in_team"] += 1
+    
+    team_leaderboard = sorted(
+        list(team_stats.values()),
+        key=lambda x: (x["completed_deals"], x["deals_as_lead"], x["total_value"]),
+        reverse=True
+    )[:10]
+    
+    # ========== ORIGINATION SOURCE BREAKDOWN ==========
+    origination_stats = {}
+    for deal in deals:
+        source = deal.get("origination_source", "other")
+        if source not in origination_stats:
+            origination_stats[source] = {"count": 0, "value": 0, "converted": 0}
+        origination_stats[source]["count"] += 1
+        origination_stats[source]["value"] += deal.get("amount", 0) or 0
+        if deal.get("pipeline_stage") == "post_completion":
+            origination_stats[source]["converted"] += 1
+    
+    origination_data = [
+        {"source": k.replace("_", " ").title(), "source_id": k, **v}
+        for k, v in origination_stats.items()
+    ]
+    
+    # ========== DEAL VELOCITY (avg days in each stage) ==========
+    velocity_data = {stage: [] for stage in PIPELINE_STAGES}
+    
+    for deal in deals:
+        stage_history = deal.get("stage_history", [])
+        for i, entry in enumerate(stage_history):
+            stage = entry.get("stage")
+            entered_at = entry.get("entered_at")
+            if not stage or not entered_at:
+                continue
+            
+            # Calculate time spent in this stage
+            if i + 1 < len(stage_history):
+                # Moved to next stage
+                exited_at = stage_history[i + 1].get("entered_at")
+                if exited_at:
+                    try:
+                        entered = datetime.fromisoformat(entered_at.replace("Z", "+00:00"))
+                        exited = datetime.fromisoformat(exited_at.replace("Z", "+00:00"))
+                        days_in_stage = (exited - entered).days
+                        if stage in velocity_data and days_in_stage >= 0:
+                            velocity_data[stage].append(days_in_stage)
+                    except:
+                        pass
+    
+    velocity_summary = []
+    for stage in PIPELINE_STAGES:
+        times = velocity_data.get(stage, [])
+        avg_days = sum(times) / len(times) if times else 0
+        velocity_summary.append({
+            "stage": stage,
+            "label": stage.replace("_", " ").title(),
+            "avg_days": round(avg_days, 1),
+            "sample_size": len(times)
+        })
+    
+    # ========== MONTHLY DEAL ACTIVITY ==========
+    monthly_data = []
+    for i in range(11, -1, -1):
+        month_start = (now - timedelta(days=30*i)).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        month_end = (month_start + timedelta(days=32)).replace(day=1)
+        
+        month_deals = [
+            d for d in deals 
+            if d.get("created_at") and month_start.isoformat() <= d.get("created_at", "") < month_end.isoformat()
+        ]
+        
+        monthly_data.append({
+            "month": month_start.strftime("%b"),
+            "year": month_start.strftime("%Y"),
+            "deals_entered": len(month_deals),
+            "value": sum(d.get("amount", 0) or 0 for d in month_deals)
+        })
+    
+    return {
+        "portfolio_summary": {
+            "total_invested": total_invested,
+            "current_value": total_current_value,
+            "portfolio_companies": len(portfolio_deals),
+            "unrealized_gain": total_current_value - total_invested,
+            "moic": round(total_current_value / total_invested, 2) if total_invested > 0 else 0
+        },
+        "this_year": {
+            "deals_entered": len(deals_this_year),
+            "total_value": sum(d.get("amount", 0) or 0 for d in deals_this_year),
+            "year": now.year
+        },
+        "funnel": funnel_data,
+        "team_leaderboard": team_leaderboard,
+        "origination_sources": origination_data,
+        "velocity": velocity_summary,
+        "monthly_activity": monthly_data,
+        "total_deals": len(deals),
+        "active_pipeline": len([d for d in deals if d.get("pipeline_stage") not in ["lost", "post_completion"]])
     }
 
 # ============== WEEKLY DIGEST ==============
@@ -2314,7 +2528,7 @@ async def ai_search(query: SearchQuery, user: User = Depends(get_current_user)):
         
         # Build context
         context = f"""
-You are a helpful CRM assistant for Nexus Fund, a government-backed startup fund.
+You are a helpful CRM assistant for NZGCP (New Zealand Growth Capital Partners). Their portfolio CRM is called "Collisions".
 Answer the user's question based on this database information:
 
 ENTITIES ({len(entities)} total):
@@ -2782,7 +2996,7 @@ async def search_all(q: str, user: User = Depends(get_current_user)):
 
 @api_router.get("/")
 async def root():
-    return {"message": "Nexus Fund CRM API", "version": "1.0.0"}
+    return {"message": "Collisions by NZGCP - Portfolio CRM API", "version": "1.0.0"}
 
 # Include the router in the main app
 app.include_router(api_router)

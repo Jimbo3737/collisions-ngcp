@@ -200,7 +200,7 @@ const AuthCallback = () => {
       try {
         const response = await api.post('/auth/session', { session_id: sessionId });
         setUser(response.data);
-        toast.success('Welcome to Nexus Fund CRM!');
+        toast.success('Welcome to Collisions by NZGCP!');
         navigate('/dashboard', { replace: true, state: { user: response.data } });
       } catch (error) {
         toast.error('Authentication failed');
@@ -261,25 +261,32 @@ const LandingPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 noise-overlay">
+    <div className="min-h-screen bg-[#0A1628] noise-overlay">
       <div className="relative overflow-hidden">
         <div className="absolute inset-0 overflow-hidden">
-          <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-teal-500/10 rounded-full blur-3xl" />
-          <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl" />
+          {/* NZGCP-style triangle decorations */}
+          <div className="absolute top-20 left-10 w-0 h-0 border-l-[60px] border-l-transparent border-b-[100px] border-b-emerald-500/20 border-r-[60px] border-r-transparent" />
+          <div className="absolute bottom-40 right-20 w-0 h-0 border-l-[80px] border-l-transparent border-b-[140px] border-b-[#00A651]/10 border-r-[80px] border-r-transparent rotate-180" />
+          <div className="absolute top-1/3 right-1/4 w-96 h-96 bg-emerald-500/5 rounded-full blur-3xl" />
+          <div className="absolute bottom-1/4 left-1/4 w-96 h-96 bg-[#00A651]/5 rounded-full blur-3xl" />
         </div>
 
         <div className="relative max-w-7xl mx-auto px-6 py-20">
           <nav className="flex justify-between items-center mb-20">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-500 to-indigo-500 flex items-center justify-center">
-                <Network className="w-6 h-6 text-slate-950" />
+              {/* NZGCP-style triangle logo */}
+              <div className="relative w-12 h-12">
+                <div className="absolute inset-0 w-0 h-0 border-l-[24px] border-l-transparent border-b-[42px] border-b-[#00A651] border-r-[24px] border-r-transparent" />
               </div>
-              <span className="text-xl font-bold text-white font-['Outfit']">Nexus Fund</span>
+              <div>
+                <span className="text-xl font-bold text-white font-['Outfit'] tracking-wide">Collisions</span>
+                <span className="block text-[10px] text-emerald-400/80 tracking-widest">BY NZGCP</span>
+              </div>
             </div>
             <Button 
               onClick={handleLogin}
               data-testid="header-login-btn"
-              className="bg-teal-500 hover:bg-teal-400 text-slate-950 font-semibold rounded-full px-6"
+              className="bg-[#00A651] hover:bg-emerald-500 text-white font-semibold rounded-full px-6"
             >
               Sign In
             </Button>
@@ -287,22 +294,23 @@ const LandingPage = () => {
 
           <div className="grid lg:grid-cols-2 gap-16 items-center">
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
+              <p className="text-emerald-400 font-medium mb-4 tracking-wide">NZGCP Portfolio Intelligence</p>
               <h1 className="text-5xl lg:text-6xl font-bold text-white mb-6 font-['Outfit'] tracking-tight leading-tight">
-                Your Startup Ecosystem,{' '}
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-teal-400 to-indigo-400">
-                  Connected
+                Achieving Greatness Through{' '}
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#00A651] to-emerald-400">
+                  Collaboration
                 </span>
               </h1>
-              <p className="text-lg text-slate-400 mb-8 leading-relaxed">
-                The intelligent CRM for government-backed startup funds. Capture updates via voice or text, 
-                discover patterns across your portfolio, and build meaningful connections.
+              <p className="text-lg text-slate-300 mb-8 leading-relaxed">
+                The intelligent CRM for NZGCP. Track portfolio companies, discover patterns, 
+                and build meaningful connections across New Zealand's startup ecosystem.
               </p>
               
               <div className="flex flex-col sm:flex-row gap-4">
                 <Button 
                   onClick={handleLogin}
                   data-testid="get-started-btn"
-                  className="bg-teal-500 hover:bg-teal-400 text-slate-950 font-semibold rounded-full px-8 py-6 text-lg shadow-[0_0_30px_rgba(20,184,166,0.4)]"
+                  className="bg-[#00A651] hover:bg-emerald-500 text-white font-semibold rounded-full px-8 py-6 text-lg shadow-[0_0_30px_rgba(0,166,81,0.3)]"
                 >
                   Get Started
                   <ArrowUpRight className="ml-2 w-5 h-5" />
@@ -314,11 +322,11 @@ const LandingPage = () => {
                   { icon: Mic, label: 'Voice Updates' },
                   { icon: Sparkles, label: 'AI Insights' },
                   { icon: Network, label: 'Network Mapping' },
-                  { icon: Globe, label: 'Companies Office NZ' }
+                  { icon: Briefcase, label: 'Deal Pipeline' }
                 ].map((feature, i) => (
-                  <div key={i} className="flex items-center gap-3 text-slate-400">
-                    <div className="w-10 h-10 rounded-lg bg-slate-800/50 flex items-center justify-center">
-                      <feature.icon className="w-5 h-5 text-teal-400" />
+                  <div key={i} className="flex items-center gap-3 text-slate-300">
+                    <div className="w-10 h-10 rounded-lg bg-[#00A651]/10 border border-[#00A651]/20 flex items-center justify-center">
+                      <feature.icon className="w-5 h-5 text-[#00A651]" />
                     </div>
                     <span className="text-sm">{feature.label}</span>
                   </div>
@@ -332,13 +340,22 @@ const LandingPage = () => {
               transition={{ duration: 0.6, delay: 0.2 }}
               className="relative hidden lg:block"
             >
-              <div className="relative rounded-2xl overflow-hidden glass border border-slate-700/50">
+              <div className="relative rounded-2xl overflow-hidden border border-emerald-500/20 bg-slate-900/50">
                 <img 
                   src="https://images.unsplash.com/photo-1758873269317-51888e824b28?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1Mjh8MHwxfHNlYXJjaHwxfHxkaXZlcnNlJTIwc3RhcnR1cCUyMHRlYW0lMjBtZWV0aW5nJTIwbW9kZXJuJTIwb2ZmaWNlfGVufDB8fHx8MTc3NDE3MDQ1N3ww&ixlib=rb-4.1.0&q=85"
                   alt="Team collaboration"
                   className="w-full h-[400px] object-cover opacity-80"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0A1628] via-transparent to-transparent" />
+                
+                {/* NZGCP values overlay */}
+                <div className="absolute bottom-6 left-6 right-6">
+                  <div className="flex gap-4">
+                    <Badge className="bg-[#00A651]/20 text-[#00A651] border-[#00A651]/30">We are curious</Badge>
+                    <Badge className="bg-[#00A651]/20 text-[#00A651] border-[#00A651]/30">We uplift</Badge>
+                    <Badge className="bg-[#00A651]/20 text-[#00A651] border-[#00A651]/30">We move the needle</Badge>
+                  </div>
+                </div>
               </div>
             </motion.div>
           </div>
@@ -363,15 +380,19 @@ const LoginPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6">
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-md">
-        <Card className="bg-slate-900/50 border-slate-800 backdrop-blur-xl">
+    <div className="min-h-screen bg-[#0A1628] flex items-center justify-center p-6 relative overflow-hidden">
+      {/* Triangle decorations */}
+      <div className="absolute top-20 left-10 w-0 h-0 border-l-[40px] border-l-transparent border-b-[70px] border-b-emerald-500/10 border-r-[40px] border-r-transparent" />
+      <div className="absolute bottom-20 right-10 w-0 h-0 border-l-[50px] border-l-transparent border-b-[85px] border-b-[#00A651]/10 border-r-[50px] border-r-transparent rotate-180" />
+      
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-md relative z-10">
+        <Card className="bg-slate-900/50 border-emerald-500/20 backdrop-blur-xl">
           <CardHeader className="text-center pb-2">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-teal-500 to-indigo-500 flex items-center justify-center mx-auto mb-4">
-              <Network className="w-8 h-8 text-slate-950" />
+            <div className="relative w-16 h-16 mx-auto mb-4 flex items-center justify-center">
+              <div className="w-0 h-0 border-l-[32px] border-l-transparent border-b-[56px] border-b-[#00A651] border-r-[32px] border-r-transparent" />
             </div>
-            <CardTitle className="text-2xl font-bold text-white font-['Outfit']">Welcome Back</CardTitle>
-            <CardDescription className="text-slate-400">Sign in to Nexus Fund CRM</CardDescription>
+            <CardTitle className="text-2xl font-bold text-white font-['Outfit']">Collisions</CardTitle>
+            <CardDescription className="text-slate-400">Sign in to NZGCP Portfolio CRM</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 pt-6">
             <Button 
@@ -418,13 +439,16 @@ const Sidebar = () => {
 
   return (
     <>
-      <div className="w-64 h-screen bg-slate-900/50 border-r border-slate-800 flex flex-col fixed left-0 top-0">
-        <div className="p-6 border-b border-slate-800">
+      <div className="w-64 h-screen bg-[#0A1628]/90 border-r border-emerald-500/10 flex flex-col fixed left-0 top-0">
+        <div className="p-6 border-b border-emerald-500/10">
           <Link to="/dashboard" className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-500 to-indigo-500 flex items-center justify-center">
-              <Network className="w-6 h-6 text-slate-950" />
+            <div className="relative w-10 h-10 flex items-center justify-center">
+              <div className="w-0 h-0 border-l-[20px] border-l-transparent border-b-[35px] border-b-[#00A651] border-r-[20px] border-r-transparent" />
             </div>
-            <span className="text-lg font-bold text-white font-['Outfit']">Nexus Fund</span>
+            <div>
+              <span className="text-lg font-bold text-white font-['Outfit']">Collisions</span>
+              <span className="block text-[9px] text-emerald-400/60 tracking-widest">BY NZGCP</span>
+            </div>
           </Link>
         </div>
 
@@ -438,7 +462,7 @@ const Sidebar = () => {
                 data-testid={`nav-${item.label.toLowerCase().replace(' ', '-')}`}
                 className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-all ${
                   isActive 
-                    ? 'bg-teal-500/10 text-teal-400 border border-teal-500/20' 
+                    ? 'bg-[#00A651]/10 text-[#00A651] border border-[#00A651]/20' 
                     : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
                 }`}
               >
@@ -455,7 +479,7 @@ const Sidebar = () => {
             data-testid="nav-meetings"
             className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-all ${
               location.pathname.startsWith('/meetings')
-                ? 'bg-teal-500/10 text-teal-400 border border-teal-500/20' 
+                ? 'bg-[#00A651]/10 text-[#00A651] border border-[#00A651]/20' 
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
             }`}
           >
@@ -1762,7 +1786,9 @@ const VoiceUpdateModal = ({ open, onClose }) => {
 // ============== DASHBOARD ==============
 const Dashboard = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [stats, setStats] = useState(null);
+  const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [suggestions, setSuggestions] = useState([]);
 
@@ -1772,12 +1798,14 @@ const Dashboard = () => {
 
   const fetchDashboardData = async () => {
     try {
-      const [statsRes, suggestionsRes] = await Promise.all([
+      const [statsRes, suggestionsRes, analyticsRes] = await Promise.all([
         api.get('/dashboard/stats'),
-        api.get('/ai/network-suggestions')
+        api.get('/ai/network-suggestions').catch(() => ({ data: [] })),
+        api.get('/dashboard/analytics').catch(() => ({ data: null }))
       ]);
       setStats(statsRes.data);
       setSuggestions(suggestionsRes.data);
+      setAnalytics(analyticsRes.data);
     } catch (error) {}
     setLoading(false);
   };
@@ -1788,16 +1816,17 @@ const Dashboard = () => {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
           {[1,2,3,4].map(i => <Skeleton key={i} className="h-32 bg-slate-800" />)}
         </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <Skeleton className="h-80 bg-slate-800" />
+          <Skeleton className="h-80 bg-slate-800" />
+        </div>
       </div>
     );
   }
 
-  const statCards = [
-    { label: 'Startups', value: stats?.total_startups || 0, icon: Rocket, color: 'text-teal-400' },
-    { label: 'Funds', value: stats?.total_funds || 0, icon: DollarSign, color: 'text-indigo-400' },
-    { label: 'People', value: stats?.total_people || 0, icon: Users, color: 'text-amber-400' },
-    { label: 'Connections', value: stats?.total_connections || 0, icon: Link2, color: 'text-emerald-400' },
-  ];
+  const portfolioValue = analytics?.portfolio_summary?.current_value || 0;
+  const totalInvested = analytics?.portfolio_summary?.total_invested || 0;
+  const moic = analytics?.portfolio_summary?.moic || 0;
 
   return (
     <div className="p-8" data-testid="dashboard-page">
@@ -1805,60 +1834,264 @@ const Dashboard = () => {
         <h1 className="text-3xl font-bold text-white font-['Outfit'] mb-2">
           Welcome back, {user?.name?.split(' ')[0] || 'there'}
         </h1>
-        <p className="text-slate-400">Here's what's happening in your portfolio</p>
+        <p className="text-slate-400">Here's your portfolio performance and team activity</p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-        {statCards.map((stat, i) => (
-          <motion.div key={stat.label} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.1 }}>
-            <Card className="bg-slate-900/50 border-slate-800 hover:border-teal-500/30 transition-all">
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between mb-4">
-                  <div className={`w-12 h-12 rounded-xl bg-slate-800/50 flex items-center justify-center ${stat.color}`}>
-                    <stat.icon className="w-6 h-6" />
-                  </div>
-                  <span className="text-3xl font-bold text-white">{stat.value}</span>
-                </div>
-                <p className="text-slate-400 text-sm">{stat.label}</p>
-              </CardContent>
-            </Card>
-          </motion.div>
-        ))}
+      {/* Portfolio Summary Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 mb-8">
+        <Card className="bg-gradient-to-br from-teal-500/20 to-teal-600/10 border-teal-500/30">
+          <CardContent className="p-4">
+            <p className="text-xs text-teal-300 mb-1">Portfolio Value</p>
+            <p className="text-2xl font-bold text-white">${(portfolioValue / 1000000).toFixed(1)}M</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-gradient-to-br from-indigo-500/20 to-indigo-600/10 border-indigo-500/30">
+          <CardContent className="p-4">
+            <p className="text-xs text-indigo-300 mb-1">Total Invested</p>
+            <p className="text-2xl font-bold text-white">${(totalInvested / 1000000).toFixed(1)}M</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-gradient-to-br from-emerald-500/20 to-emerald-600/10 border-emerald-500/30">
+          <CardContent className="p-4">
+            <p className="text-xs text-emerald-300 mb-1">MOIC</p>
+            <p className="text-2xl font-bold text-white">{moic}x</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-gradient-to-br from-amber-500/20 to-amber-600/10 border-amber-500/30">
+          <CardContent className="p-4">
+            <p className="text-xs text-amber-300 mb-1">Deals {analytics?.this_year?.year || new Date().getFullYear()}</p>
+            <p className="text-2xl font-bold text-white">{analytics?.this_year?.deals_entered || 0}</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardContent className="p-4">
+            <p className="text-xs text-slate-400 mb-1">Active Pipeline</p>
+            <p className="text-2xl font-bold text-white">{analytics?.active_pipeline || 0}</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardContent className="p-4">
+            <p className="text-xs text-slate-400 mb-1">Portfolio Co's</p>
+            <p className="text-2xl font-bold text-white">{analytics?.portfolio_summary?.portfolio_companies || 0}</p>
+          </CardContent>
+        </Card>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-2 bg-slate-900/50 border-slate-800">
+      {/* Charts Row */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        {/* Deal Funnel */}
+        <Card className="bg-slate-900/50 border-slate-800">
           <CardHeader>
             <CardTitle className="text-white font-['Outfit'] flex items-center gap-2">
-              <Clock className="w-5 h-5 text-teal-400" />
-              Recent Activity
+              <Target className="w-5 h-5 text-teal-400" />
+              Deal Pipeline Funnel
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ScrollArea className="h-[300px]">
-              {stats?.recent_activity?.length > 0 ? (
-                <div className="space-y-4">
-                  {stats.recent_activity.map((update, i) => (
-                    <div key={i} className="flex items-start gap-4 p-4 rounded-lg bg-slate-800/30">
-                      <div className="w-10 h-10 rounded-lg bg-slate-700/50 flex items-center justify-center">
-                        <FileText className="w-5 h-5 text-slate-400" />
+            {analytics?.funnel?.length > 0 ? (
+              <ResponsiveContainer width="100%" height={280}>
+                <BarChart data={analytics.funnel} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                  <XAxis type="number" stroke="#94A3B8" fontSize={12} />
+                  <YAxis dataKey="label" type="category" stroke="#94A3B8" fontSize={10} width={100} />
+                  <Tooltip 
+                    contentStyle={{ backgroundColor: '#1E293B', border: '1px solid #334155', borderRadius: '8px' }}
+                    formatter={(value, name) => [value, name === 'count' ? 'Deals' : 'Value']}
+                  />
+                  <Bar dataKey="count" fill="#14B8A6" radius={[0, 4, 4, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-64 flex items-center justify-center text-slate-500">No funnel data</div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Monthly Activity */}
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-white font-['Outfit'] flex items-center gap-2">
+              <TrendingUp className="w-5 h-5 text-teal-400" />
+              Deals Entered (12 Months)
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {analytics?.monthly_activity?.length > 0 ? (
+              <ResponsiveContainer width="100%" height={280}>
+                <BarChart data={analytics.monthly_activity}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                  <XAxis dataKey="month" stroke="#94A3B8" fontSize={10} />
+                  <YAxis stroke="#94A3B8" fontSize={12} />
+                  <Tooltip 
+                    contentStyle={{ backgroundColor: '#1E293B', border: '1px solid #334155', borderRadius: '8px' }}
+                  />
+                  <Bar dataKey="deals_entered" fill="#6366F1" radius={[4, 4, 0, 0]} name="Deals" />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-64 flex items-center justify-center text-slate-500">No activity data</div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Second Row */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+        {/* Team Leaderboard */}
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle className="text-white font-['Outfit'] flex items-center gap-2">
+              <Star className="w-5 h-5 text-amber-400" />
+              Team Leaderboard
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ScrollArea className="h-[280px]">
+              {analytics?.team_leaderboard?.length > 0 ? (
+                <div className="space-y-3">
+                  {analytics.team_leaderboard.map((member, i) => (
+                    <div key={member.entity_id} className="flex items-center gap-3 p-3 bg-slate-800/30 rounded-lg">
+                      <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm ${
+                        i === 0 ? 'bg-amber-500/20 text-amber-400' : 
+                        i === 1 ? 'bg-slate-400/20 text-slate-300' : 
+                        i === 2 ? 'bg-orange-500/20 text-orange-400' : 
+                        'bg-slate-700 text-slate-400'
+                      }`}>
+                        {i + 1}
                       </div>
-                      <div className="flex-1">
-                        <p className="text-sm text-white mb-1">
-                          {update.summary || update.content?.substring(0, 100)}...
-                        </p>
-                        <div className="flex items-center gap-2">
-                          <Badge variant="secondary" className="text-xs bg-slate-700">{update.update_type}</Badge>
-                          <span className="text-xs text-slate-500">{new Date(update.created_at).toLocaleDateString()}</span>
-                        </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-white truncate">{member.name}</p>
+                        <p className="text-xs text-slate-500">{member.deals_as_lead} leads • {member.completed_deals} closed</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-sm font-bold text-teal-400">${(member.total_value / 1000000).toFixed(1)}M</p>
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className="text-center py-12 text-slate-500">
-                  <FileText className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                  <p>No recent activity</p>
+                <div className="text-center py-8 text-slate-500">
+                  <Users className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                  <p className="text-sm">No team data yet</p>
+                </div>
+              )}
+            </ScrollArea>
+          </CardContent>
+        </Card>
+
+        {/* Deal Velocity */}
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-white font-['Outfit'] flex items-center gap-2">
+              <Clock className="w-5 h-5 text-indigo-400" />
+              Deal Velocity (Avg Days)
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ScrollArea className="h-[280px]">
+              {analytics?.velocity?.length > 0 ? (
+                <div className="space-y-2">
+                  {analytics.velocity.filter(v => v.sample_size > 0).map((stage, i) => (
+                    <div key={stage.stage} className="p-2">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-xs text-slate-400">{stage.label}</span>
+                        <span className="text-sm font-medium text-white">{stage.avg_days} days</span>
+                      </div>
+                      <div className="w-full bg-slate-700/50 rounded-full h-2">
+                        <div 
+                          className="h-full bg-indigo-500 rounded-full transition-all"
+                          style={{ width: `${Math.min((stage.avg_days / 60) * 100, 100)}%` }}
+                        />
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1">{stage.sample_size} deals</p>
+                    </div>
+                  ))}
+                  {analytics.velocity.filter(v => v.sample_size > 0).length === 0 && (
+                    <div className="text-center py-8 text-slate-500">
+                      <Clock className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                      <p className="text-sm">Move deals through pipeline to track velocity</p>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="text-center py-8 text-slate-500">No velocity data</div>
+              )}
+            </ScrollArea>
+          </CardContent>
+        </Card>
+
+        {/* Origination Sources */}
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-white font-['Outfit'] flex items-center gap-2">
+              <Globe className="w-5 h-5 text-emerald-400" />
+              Deal Sources
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {analytics?.origination_sources?.length > 0 ? (
+              <ResponsiveContainer width="100%" height={280}>
+                <PieChart>
+                  <Pie
+                    data={analytics.origination_sources}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={50}
+                    outerRadius={80}
+                    paddingAngle={3}
+                    dataKey="count"
+                    nameKey="source"
+                  >
+                    {analytics.origination_sources.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip 
+                    contentStyle={{ backgroundColor: '#1E293B', border: '1px solid #334155', borderRadius: '8px' }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: '10px', color: '#94A3B8' }} />
+                </PieChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-64 flex items-center justify-center text-slate-500">
+                <div className="text-center">
+                  <Globe className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                  <p className="text-sm">Add origination source to deals</p>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Third Row - Suggestions & Activity */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-white font-['Outfit'] flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-indigo-400" />
+              Suggested Connections
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ScrollArea className="h-[200px]">
+              {suggestions.length > 0 ? (
+                <div className="space-y-3">
+                  {suggestions.slice(0, 5).map((suggestion, i) => (
+                    <div key={i} className="p-3 rounded-lg bg-slate-800/30 border border-slate-700/50">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="text-sm font-medium text-white">{suggestion.from_entity?.name}</span>
+                        <ArrowRight className="w-4 h-4 text-slate-500" />
+                        <span className="text-sm font-medium text-white">{suggestion.to_entity?.name}</span>
+                      </div>
+                      <p className="text-xs text-slate-400">{suggestion.reason}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-8 text-slate-500">
+                  <Network className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                  <p className="text-sm">No suggestions yet</p>
                 </div>
               )}
             </ScrollArea>
@@ -1868,35 +2101,30 @@ const Dashboard = () => {
         <Card className="bg-slate-900/50 border-slate-800">
           <CardHeader>
             <CardTitle className="text-white font-['Outfit'] flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-indigo-400" />
-              Suggested Connections
+              <FileText className="w-5 h-5 text-teal-400" />
+              Recent Activity
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ScrollArea className="h-[300px]">
-              {suggestions.length > 0 ? (
-                <div className="space-y-4">
-                  {suggestions.map((suggestion, i) => (
-                    <div key={i} className="p-4 rounded-lg bg-slate-800/30 border border-slate-700/50">
-                      <div className="flex items-center gap-2 mb-2">
-                        <span className="text-sm font-medium text-white">{suggestion.from_entity?.name}</span>
-                        <ArrowRight className="w-4 h-4 text-slate-500" />
-                        <span className="text-sm font-medium text-white">{suggestion.to_entity?.name}</span>
+            <ScrollArea className="h-[200px]">
+              {stats?.recent_activity?.length > 0 ? (
+                <div className="space-y-3">
+                  {stats.recent_activity.slice(0, 5).map((update, i) => (
+                    <div key={i} className="flex items-start gap-3 p-3 rounded-lg bg-slate-800/30">
+                      <div className="w-8 h-8 rounded-lg bg-slate-700/50 flex items-center justify-center">
+                        <FileText className="w-4 h-4 text-slate-400" />
                       </div>
-                      <p className="text-xs text-slate-400 mb-2">{suggestion.reason}</p>
-                      <div className="flex items-center gap-2">
-                        <div className="flex-1 bg-slate-700/50 rounded-full h-1">
-                          <div className="h-full bg-teal-500 rounded-full" style={{ width: `${suggestion.confidence * 100}%` }} />
-                        </div>
-                        <span className="text-xs text-slate-500">{Math.round(suggestion.confidence * 100)}%</span>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm text-white truncate">{update.summary || update.content?.substring(0, 60)}...</p>
+                        <p className="text-xs text-slate-500">{new Date(update.created_at).toLocaleDateString()}</p>
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className="text-center py-12 text-slate-500">
-                  <Network className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                  <p>No suggestions yet</p>
+                <div className="text-center py-8 text-slate-500">
+                  <FileText className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                  <p className="text-sm">No recent activity</p>
                 </div>
               )}
             </ScrollArea>
@@ -5197,6 +5425,9 @@ const CreateDealModal = ({ open, onClose, funds, startups, people, onCreated }) 
   const [equityPercentage, setEquityPercentage] = useState('');
   const [notes, setNotes] = useState('');
   const [teamMembers, setTeamMembers] = useState([]);
+  const [dealLeadId, setDealLeadId] = useState('');
+  const [originationSource, setOriginationSource] = useState('inbound');
+  const [referrerName, setReferrerName] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async () => {
@@ -5219,7 +5450,10 @@ const CreateDealModal = ({ open, onClose, funds, startups, people, onCreated }) 
         currency,
         equity_percentage: equityPercentage ? parseFloat(equityPercentage) : null,
         notes,
-        team_members: teamMembers
+        team_members: teamMembers,
+        deal_lead_id: dealLeadId || null,
+        origination_source: originationSource,
+        referrer_name: referrerName || null
       });
       toast.success('Deal created with connections!');
       setName('');
@@ -5231,6 +5465,9 @@ const CreateDealModal = ({ open, onClose, funds, startups, people, onCreated }) 
       setTeamMembers([]);
       setPipelineStage('watchlist');
       setPriority('medium');
+      setDealLeadId('');
+      setOriginationSource('inbound');
+      setReferrerName('');
       onClose();
       onCreated();
     } catch (error) {
@@ -5239,6 +5476,18 @@ const CreateDealModal = ({ open, onClose, funds, startups, people, onCreated }) 
       setLoading(false);
     }
   };
+
+  const ORIGINATION_OPTIONS = [
+    { value: 'inbound', label: 'Inbound' },
+    { value: 'referral_portfolio', label: 'Portfolio Referral' },
+    { value: 'referral_investor', label: 'Co-investor Referral' },
+    { value: 'referral_network', label: 'Network Referral' },
+    { value: 'event', label: 'Event/Conference' },
+    { value: 'accelerator', label: 'Accelerator' },
+    { value: 'cold_outreach', label: 'Cold Outreach' },
+    { value: 'fund_of_funds', label: 'Fund of Funds' },
+    { value: 'other', label: 'Other' },
+  ];
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
@@ -5400,6 +5649,52 @@ const CreateDealModal = ({ open, onClose, funds, startups, people, onCreated }) 
               />
             </div>
           </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Deal Lead</label>
+              <Select value={dealLeadId} onValueChange={setDealLeadId}>
+                <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white">
+                  <SelectValue placeholder="Select lead" />
+                </SelectTrigger>
+                <SelectContent className="bg-slate-900 border-slate-700">
+                  {people.map(p => (
+                    <SelectItem key={p.entity_id} value={p.entity_id} className="text-white">
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Origination Source</label>
+              <Select value={originationSource} onValueChange={setOriginationSource}>
+                <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="bg-slate-900 border-slate-700">
+                  {ORIGINATION_OPTIONS.map(opt => (
+                    <SelectItem key={opt.value} value={opt.value} className="text-white">
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {originationSource.startsWith('referral') && (
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Referrer Name</label>
+              <Input
+                value={referrerName}
+                onChange={(e) => setReferrerName(e.target.value)}
+                placeholder="Who referred this deal?"
+                className="bg-slate-950/50 border-slate-700 text-white"
+              />
+            </div>
+          )}
 
           <div className="space-y-2">
             <label className="text-sm text-slate-400">Deal Team (select people involved)</label>

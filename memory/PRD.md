@@ -1,7 +1,15 @@
-# Nexus Fund CRM - Product Requirements Document
+# Collisions by NZGCP - Product Requirements Document
+
+## Brand Identity
+- **Platform Name**: Collisions
+- **Organization**: NZGCP (New Zealand Growth Capital Partners)
+- **Primary Color**: #00A651 (NZGCP Green)
+- **Background**: #0A1628 (Deep Navy)
+- **Tagline**: "Achieving Greatness Through Collaboration"
+- **Visual Elements**: Triangle motifs inspired by NZGCP branding
 
 ## Original Problem Statement
-Build a CRM system for a government-backed startup fund investing directly from proof of concept through to Series A, and running a fund of funds for VC funds. The app should help users collate quick updates via voice, email, or typed entry. Find commonalities across startups and suggest network connections. Make it very user-friendly like talking to a friend.
+Build a CRM system for NZGCP, a government-backed startup fund investing directly from proof of concept through to Series A, and running a fund of funds for VC funds. The app should help users collate quick updates via voice, email, or typed entry. Find commonalities across startups and suggest network connections. Make it very user-friendly like talking to a friend.
 
 ## User Personas
 1. **Fund Manager (Admin)** - Full access, can adjust settings like auto-delete periods
