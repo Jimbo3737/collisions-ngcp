@@ -431,6 +431,7 @@ const Sidebar = () => {
     { icon: Briefcase, label: 'Deals', path: '/deals' },
     { icon: Kanban, label: 'Deal Pipeline', path: '/deals/pipeline' },
     { icon: TrendingUp, label: 'Market Deals', path: '/market-deals' },
+    { icon: BarChart3, label: 'Benchmarking', path: '/benchmarking' },
     { icon: Lightbulb, label: 'Projects', path: '/projects' },
     { icon: Users, label: 'People', path: '/people' },
     { icon: Network, label: 'Network', path: '/network' },
@@ -6279,6 +6280,552 @@ const DealScoringPage = () => {
 };
 
 // ============== APP ROUTER ==============
+// ============== BENCHMARKING PAGE ==============
+const BenchmarkingPage = () => {
+  const navigate = useNavigate();
+  const [benchmarking, setBenchmarking] = useState(null);
+  const [graduation, setGraduation] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const fetchData = async () => {
+    try {
+      const [benchRes, gradRes] = await Promise.all([
+        api.get('/benchmarking/performance'),
+        api.get('/graduation/rates')
+      ]);
+      setBenchmarking(benchRes.data);
+      setGraduation(gradRes.data);
+    } catch (error) {
+      toast.error('Failed to load benchmarking data');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getStatusColor = (status) => {
+    return status === 'above' || status === 'faster' ? 'text-emerald-400' : 'text-amber-400';
+  };
+
+  const getStatusBg = (status) => {
+    return status === 'above' || status === 'faster' ? 'bg-emerald-500/20' : 'bg-amber-500/20';
+  };
+
+  if (loading) {
+    return (
+      <div className="p-8">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {[1,2,3,4].map(i => <Skeleton key={i} className="h-64 bg-slate-800" />)}
+        </div>
+      </div>
+    );
+  }
+
+  const velocityData = benchmarking?.velocity ? Object.entries(benchmarking.velocity).map(([key, data]) => ({
+    name: key.replace(/_/g, ' ').replace(/to/g, '→'),
+    yours: data.your_avg,
+    benchmark: data.benchmark
+  })) : [];
+
+  const conversionData = benchmarking?.conversion_rates ? Object.entries(benchmarking.conversion_rates).map(([key, data]) => ({
+    name: key.replace(/_/g, ' ').replace(/to/g, '→'),
+    yours: data.your_rate,
+    benchmark: data.benchmark_rate
+  })) : [];
+
+  const graduationData = graduation?.graduation_rates ? Object.entries(graduation.graduation_rates).map(([key, data]) => ({
+    name: key.replace(/_/g, ' ').replace(/to/g, '→'),
+    yours: data.rate,
+    benchmark: data.benchmark_rate,
+    graduated: data.graduated,
+    total: data.total
+  })) : [];
+
+  return (
+    <div className="p-8" data-testid="benchmarking-page">
+      <div className="flex items-center justify-between mb-8">
+        <div>
+          <h1 className="text-3xl font-bold text-white font-['Outfit'] flex items-center gap-3">
+            <BarChart3 className="w-8 h-8 text-[#00A651]" />
+            Performance Benchmarking
+          </h1>
+          <p className="text-slate-400 mt-1">Compare your performance against industry benchmarks</p>
+        </div>
+        <Button onClick={() => navigate('/reports')} variant="outline" className="border-slate-700 text-slate-300">
+          <Mail className="w-4 h-4 mr-2" />
+          Scheduled Reports
+        </Button>
+      </div>
+
+      {/* Overall Summary */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardContent className="p-4 text-center">
+            <p className="text-3xl font-bold text-white">{benchmarking?.overall?.total_deals || 0}</p>
+            <p className="text-xs text-slate-400">Total Deals</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardContent className="p-4 text-center">
+            <p className="text-3xl font-bold text-emerald-400">{benchmarking?.overall?.completed_deals || 0}</p>
+            <p className="text-xs text-slate-400">Completed</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardContent className="p-4 text-center">
+            <p className={`text-3xl font-bold ${getStatusColor(benchmarking?.overall?.vs_benchmark)}`}>
+              {benchmarking?.overall?.conversion_rate || 0}%
+            </p>
+            <p className="text-xs text-slate-400">Your Conversion</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardContent className="p-4 text-center">
+            <p className="text-3xl font-bold text-slate-400">{benchmarking?.overall?.benchmark_rate || 0}%</p>
+            <p className="text-xs text-slate-400">Industry Benchmark</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        {/* Deal Velocity */}
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-white flex items-center gap-2">
+              <Clock className="w-5 h-5 text-[#00A651]" />
+              Deal Velocity (Days)
+            </CardTitle>
+            <CardDescription className="text-slate-400">Lower is better - days to move through stages</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {velocityData.length > 0 ? (
+              <ResponsiveContainer width="100%" height={250}>
+                <BarChart data={velocityData} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                  <XAxis type="number" stroke="#94A3B8" fontSize={12} />
+                  <YAxis dataKey="name" type="category" stroke="#94A3B8" fontSize={9} width={100} />
+                  <Tooltip contentStyle={{ backgroundColor: '#1E293B', border: '1px solid #334155', borderRadius: '8px' }} />
+                  <Legend />
+                  <Bar dataKey="yours" fill="#00A651" name="Your Avg" radius={[0, 4, 4, 0]} />
+                  <Bar dataKey="benchmark" fill="#64748B" name="Benchmark" radius={[0, 4, 4, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-64 flex items-center justify-center text-slate-500">
+                <div className="text-center">
+                  <Clock className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                  <p>Move deals through pipeline to see velocity</p>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Conversion Rates */}
+        <Card className="bg-slate-900/50 border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-white flex items-center gap-2">
+              <Target className="w-5 h-5 text-[#00A651]" />
+              Conversion Rates (%)
+            </CardTitle>
+            <CardDescription className="text-slate-400">Higher is better - % deals progressing</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {conversionData.length > 0 ? (
+              <ResponsiveContainer width="100%" height={250}>
+                <BarChart data={conversionData} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                  <XAxis type="number" stroke="#94A3B8" fontSize={12} domain={[0, 100]} />
+                  <YAxis dataKey="name" type="category" stroke="#94A3B8" fontSize={9} width={100} />
+                  <Tooltip contentStyle={{ backgroundColor: '#1E293B', border: '1px solid #334155', borderRadius: '8px' }} />
+                  <Legend />
+                  <Bar dataKey="yours" fill="#00A651" name="Your Rate" radius={[0, 4, 4, 0]} />
+                  <Bar dataKey="benchmark" fill="#64748B" name="Benchmark" radius={[0, 4, 4, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-64 flex items-center justify-center text-slate-500">No conversion data yet</div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Graduation Rates */}
+      <Card className="bg-slate-900/50 border-slate-800 mb-8">
+        <CardHeader>
+          <CardTitle className="text-white flex items-center gap-2">
+            <TrendingUp className="w-5 h-5 text-[#00A651]" />
+            Portfolio Graduation Rates
+          </CardTitle>
+          <CardDescription className="text-slate-400">Companies progressing to follow-on rounds</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+            <div className="p-4 bg-slate-800/30 rounded-lg text-center">
+              <p className="text-2xl font-bold text-white">{graduation?.total_portfolio_companies || 0}</p>
+              <p className="text-xs text-slate-400">Portfolio Companies</p>
+            </div>
+            <div className="p-4 bg-slate-800/30 rounded-lg text-center">
+              <p className="text-2xl font-bold text-emerald-400">{graduation?.companies_with_follow_on || 0}</p>
+              <p className="text-xs text-slate-400">With Follow-on Rounds</p>
+            </div>
+            <div className="p-4 bg-slate-800/30 rounded-lg text-center">
+              <p className="text-2xl font-bold text-[#00A651]">{graduation?.avg_time_to_graduation_months || 0} mo</p>
+              <p className="text-xs text-slate-400">Avg Time to Graduate</p>
+              <p className="text-[10px] text-slate-500">Benchmark: {graduation?.benchmark_time_months || 24} mo</p>
+            </div>
+          </div>
+
+          {graduationData.length > 0 && (
+            <div className="space-y-3">
+              {graduationData.map((stage) => (
+                <div key={stage.name} className="p-3 bg-slate-800/30 rounded-lg">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm text-white capitalize">{stage.name}</span>
+                    <div className="flex items-center gap-4">
+                      <span className="text-sm text-slate-400">{stage.graduated}/{stage.total} graduated</span>
+                      <Badge className={stage.yours >= stage.benchmark ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'}>
+                        {stage.yours}% (vs {stage.benchmark}%)
+                      </Badge>
+                    </div>
+                  </div>
+                  <div className="flex gap-2 items-center">
+                    <div className="flex-1 bg-slate-700/50 rounded-full h-2">
+                      <div className="h-full bg-[#00A651] rounded-full" style={{ width: `${Math.min(stage.yours, 100)}%` }} />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
+// ============== SCHEDULED REPORTS PAGE ==============
+const ScheduledReportsPage = () => {
+  const [reports, setReports] = useState([]);
+  const [templates, setTemplates] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
+  const [generatingReport, setGeneratingReport] = useState(null);
+  const [previewContent, setPreviewContent] = useState(null);
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const fetchData = async () => {
+    try {
+      const [reportsRes, templatesRes] = await Promise.all([
+        api.get('/reports/scheduled'),
+        api.get('/reports/templates')
+      ]);
+      setReports(reportsRes.data);
+      setTemplates(templatesRes.data);
+    } catch (error) {
+      toast.error('Failed to load reports');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGeneratePreview = async (reportType, customPrompt = null) => {
+    setGeneratingReport(reportType);
+    try {
+      const params = customPrompt ? `?custom_prompt=${encodeURIComponent(customPrompt)}` : '';
+      const response = await api.post(`/reports/generate/${reportType}${params}`);
+      setPreviewContent(response.data);
+      toast.success('Report generated');
+    } catch (error) {
+      toast.error('Failed to generate report');
+    } finally {
+      setGeneratingReport(null);
+    }
+  };
+
+  const handleSendReport = async (reportId) => {
+    try {
+      await api.post(`/reports/send/${reportId}`);
+      toast.success('Report sent to recipients');
+      fetchData();
+    } catch (error) {
+      toast.error('Failed to send report');
+    }
+  };
+
+  const handleDeleteReport = async (reportId) => {
+    if (!window.confirm('Delete this scheduled report?')) return;
+    try {
+      await api.delete(`/reports/scheduled/${reportId}`);
+      toast.success('Report deleted');
+      fetchData();
+    } catch (error) {
+      toast.error('Failed to delete report');
+    }
+  };
+
+  const handleToggleActive = async (reportId, isActive) => {
+    try {
+      await api.patch(`/reports/scheduled/${reportId}`, { is_active: !isActive });
+      fetchData();
+    } catch (error) {
+      toast.error('Failed to update report');
+    }
+  };
+
+  return (
+    <div className="p-8" data-testid="scheduled-reports-page">
+      <div className="flex items-center justify-between mb-8">
+        <div>
+          <h1 className="text-3xl font-bold text-white font-['Outfit'] flex items-center gap-3">
+            <Mail className="w-8 h-8 text-[#00A651]" />
+            Scheduled Reports
+          </h1>
+          <p className="text-slate-400 mt-1">Automated GPT-powered portfolio updates</p>
+        </div>
+        <Button onClick={() => setShowCreate(true)} className="bg-[#00A651] hover:bg-emerald-500 text-white rounded-full">
+          <Plus className="w-4 h-4 mr-2" />
+          Create Report
+        </Button>
+      </div>
+
+      {/* Report Templates */}
+      <Card className="bg-slate-900/50 border-slate-800 mb-8">
+        <CardHeader>
+          <CardTitle className="text-white">Quick Generate</CardTitle>
+          <CardDescription className="text-slate-400">Generate a one-time report now</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+            {Object.entries(templates).map(([key, template]) => (
+              <div key={key} className="p-4 bg-slate-800/30 rounded-lg border border-slate-700/50 hover:border-[#00A651]/30 transition-all">
+                <h4 className="text-sm font-medium text-white mb-1">{template.name}</h4>
+                <p className="text-xs text-slate-400 mb-3">{template.description}</p>
+                <Button 
+                  size="sm" 
+                  onClick={() => handleGeneratePreview(key)}
+                  disabled={generatingReport === key}
+                  className="w-full bg-slate-700 hover:bg-slate-600 text-white"
+                >
+                  {generatingReport === key ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 mr-1" />}
+                  Generate
+                </Button>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Preview */}
+      {previewContent && (
+        <Card className="bg-slate-900/50 border-[#00A651]/30 mb-8">
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle className="text-white flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-[#00A651]" />
+                {previewContent.template_name}
+              </CardTitle>
+              <CardDescription className="text-slate-400">
+                Generated {new Date(previewContent.generated_at).toLocaleString()}
+              </CardDescription>
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => setPreviewContent(null)} className="text-slate-400">
+              <X className="w-4 h-4" />
+            </Button>
+          </CardHeader>
+          <CardContent>
+            <ScrollArea className="h-[300px]">
+              <div className="prose prose-invert max-w-none text-sm whitespace-pre-wrap text-slate-300">
+                {previewContent.content}
+              </div>
+            </ScrollArea>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Scheduled Reports List */}
+      <Card className="bg-slate-900/50 border-slate-800">
+        <CardHeader>
+          <CardTitle className="text-white">Active Schedules</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <Skeleton className="h-32 bg-slate-800" />
+          ) : reports.length > 0 ? (
+            <div className="space-y-3">
+              {reports.map((report) => (
+                <div key={report.report_id} className="flex items-center gap-4 p-4 bg-slate-800/30 rounded-lg">
+                  <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${report.is_active ? 'bg-[#00A651]/20' : 'bg-slate-700'}`}>
+                    <Mail className={`w-5 h-5 ${report.is_active ? 'text-[#00A651]' : 'text-slate-500'}`} />
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-sm font-medium text-white">{report.name}</p>
+                    <p className="text-xs text-slate-400">
+                      {templates[report.report_type]?.name || report.report_type} • {report.schedule} • {report.recipients?.length || 0} recipients
+                    </p>
+                    {report.last_sent && (
+                      <p className="text-xs text-slate-500">Last sent: {new Date(report.last_sent).toLocaleDateString()}</p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button 
+                      size="sm" 
+                      variant="outline" 
+                      onClick={() => handleSendReport(report.report_id)}
+                      className="border-slate-700 text-slate-300"
+                    >
+                      <Send className="w-3 h-3 mr-1" />
+                      Send Now
+                    </Button>
+                    <Button 
+                      size="sm" 
+                      variant="ghost" 
+                      onClick={() => handleToggleActive(report.report_id, report.is_active)}
+                      className={report.is_active ? 'text-emerald-400' : 'text-slate-500'}
+                    >
+                      {report.is_active ? 'Active' : 'Paused'}
+                    </Button>
+                    <Button 
+                      size="sm" 
+                      variant="ghost" 
+                      onClick={() => handleDeleteReport(report.report_id)}
+                      className="text-red-400 hover:text-red-300"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-12 text-slate-500">
+              <Mail className="w-12 h-12 mx-auto mb-4 opacity-30" />
+              <p>No scheduled reports yet</p>
+              <p className="text-sm mt-2">Create one to get automated portfolio updates</p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <CreateScheduledReportModal 
+        open={showCreate} 
+        onClose={() => setShowCreate(false)} 
+        templates={templates}
+        onCreated={fetchData}
+      />
+    </div>
+  );
+};
+
+// ============== CREATE SCHEDULED REPORT MODAL ==============
+const CreateScheduledReportModal = ({ open, onClose, templates, onCreated }) => {
+  const [name, setName] = useState('');
+  const [reportType, setReportType] = useState('portfolio_summary');
+  const [schedule, setSchedule] = useState('weekly');
+  const [recipients, setRecipients] = useState('');
+  const [customPrompt, setCustomPrompt] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async () => {
+    if (!name || !recipients) {
+      toast.error('Name and recipients are required');
+      return;
+    }
+    setLoading(true);
+    try {
+      await api.post('/reports/scheduled', {
+        name,
+        report_type: reportType,
+        schedule,
+        recipients: recipients.split(',').map(e => e.trim()).filter(Boolean),
+        custom_prompt: customPrompt || null,
+        is_active: true
+      });
+      toast.success('Scheduled report created');
+      setName('');
+      setRecipients('');
+      setCustomPrompt('');
+      onClose();
+      onCreated();
+    } catch (error) {
+      toast.error('Failed to create report');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="bg-slate-900 border-slate-800 max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="text-white font-['Outfit']">Create Scheduled Report</DialogTitle>
+          <DialogDescription className="text-slate-400">Set up automated portfolio updates</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-4">
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Report Name *</label>
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Weekly Portfolio Summary" className="bg-slate-950/50 border-slate-700 text-white" />
+          </div>
+          
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Report Type</label>
+              <Select value={reportType} onValueChange={setReportType}>
+                <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white"><SelectValue /></SelectTrigger>
+                <SelectContent className="bg-slate-900 border-slate-700">
+                  {Object.entries(templates).map(([key, t]) => (
+                    <SelectItem key={key} value={key} className="text-white">{t.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400">Schedule</label>
+              <Select value={schedule} onValueChange={setSchedule}>
+                <SelectTrigger className="bg-slate-950/50 border-slate-700 text-white"><SelectValue /></SelectTrigger>
+                <SelectContent className="bg-slate-900 border-slate-700">
+                  <SelectItem value="daily" className="text-white">Daily</SelectItem>
+                  <SelectItem value="weekly" className="text-white">Weekly</SelectItem>
+                  <SelectItem value="monthly" className="text-white">Monthly</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Recipients (comma separated emails) *</label>
+            <Input value={recipients} onChange={(e) => setRecipients(e.target.value)} placeholder="team@nzgcp.co.nz, john@nzgcp.co.nz" className="bg-slate-950/50 border-slate-700 text-white" />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm text-slate-400">Custom Prompt (optional)</label>
+            <Textarea 
+              value={customPrompt} 
+              onChange={(e) => setCustomPrompt(e.target.value)} 
+              placeholder="Add specific instructions for the AI... e.g., 'Focus on ESG metrics' or 'Include competitor analysis'"
+              rows={3}
+              className="bg-slate-950/50 border-slate-700 text-white" 
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose} className="text-slate-400">Cancel</Button>
+          <Button onClick={handleSubmit} disabled={loading || !name || !recipients} className="bg-[#00A651] hover:bg-emerald-500 text-white">
+            {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+            Create Schedule
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
 const AppRouter = () => {
   const location = useLocation();
   
@@ -6300,6 +6847,8 @@ const AppRouter = () => {
       <Route path="/deals/analytics" element={<ProtectedRoute><Layout><DealAnalyticsPage /></Layout></ProtectedRoute>} />
       <Route path="/deals/:id/score" element={<ProtectedRoute><Layout><DealScoringPage /></Layout></ProtectedRoute>} />
       <Route path="/market-deals" element={<ProtectedRoute><Layout><MarketDealsPage /></Layout></ProtectedRoute>} />
+      <Route path="/benchmarking" element={<ProtectedRoute><Layout><BenchmarkingPage /></Layout></ProtectedRoute>} />
+      <Route path="/reports" element={<ProtectedRoute><Layout><ScheduledReportsPage /></Layout></ProtectedRoute>} />
       <Route path="/projects" element={<ProtectedRoute><Layout><EntityListPage entityType="project" title="Projects & Ideas" icon={Lightbulb} /></Layout></ProtectedRoute>} />
       <Route path="/projects/:id" element={<ProtectedRoute><Layout><EntityDetailPage /></Layout></ProtectedRoute>} />
       <Route path="/people" element={<ProtectedRoute><Layout><EntityListPage entityType="people" title="People" icon={Users} /></Layout></ProtectedRoute>} />

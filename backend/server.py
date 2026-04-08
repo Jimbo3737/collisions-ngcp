@@ -380,6 +380,103 @@ class DealScore(DealScoreBase):
 class DealScoreCreate(DealScoreBase):
     deal_id: str
 
+# ============== BENCHMARKING & GRADUATION MODELS ==============
+
+# Industry benchmarks (based on typical VC fund metrics)
+INDUSTRY_BENCHMARKS = {
+    "deal_velocity": {
+        "watchlist_to_screening": 14,  # days
+        "screening_to_dd": 21,
+        "dd_to_ic": 45,
+        "ic_to_completion": 30,
+        "total_average": 90
+    },
+    "conversion_rates": {
+        "watchlist_to_screening": 0.40,  # 40%
+        "screening_to_dd": 0.30,
+        "dd_to_ic": 0.50,
+        "ic_to_completion": 0.80,
+        "overall": 0.05  # 5% of initial deals close
+    },
+    "graduation_rates": {
+        "seed_to_series_a": 0.20,  # 20% graduate
+        "series_a_to_series_b": 0.35,
+        "avg_time_to_graduation_months": 24
+    }
+}
+
+class GraduationEvent(BaseModel):
+    """Track when a company graduates to a new stage"""
+    event_id: str
+    entity_id: str
+    entity_name: str
+    from_stage: str
+    to_stage: str
+    event_date: datetime
+    deal_id: Optional[str] = None
+    notes: Optional[str] = None
+
+class ScheduledReportBase(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    name: str
+    report_type: str  # top_movers, new_deals, slow_deals, portfolio_summary, custom
+    schedule: str  # daily, weekly, monthly
+    recipients: List[str] = []  # email addresses
+    custom_prompt: Optional[str] = None  # Custom GPT prompt for report generation
+    is_active: bool = True
+    last_sent: Optional[datetime] = None
+    next_send: Optional[datetime] = None
+
+class ScheduledReport(ScheduledReportBase):
+    report_id: str
+    created_by: str
+    created_at: datetime
+
+class ScheduledReportCreate(ScheduledReportBase):
+    pass
+
+class ScheduledReportUpdate(BaseModel):
+    name: Optional[str] = None
+    report_type: Optional[str] = None
+    schedule: Optional[str] = None
+    recipients: Optional[List[str]] = None
+    custom_prompt: Optional[str] = None
+    is_active: Optional[bool] = None
+
+# Report type templates
+REPORT_TEMPLATES = {
+    "top_movers": {
+        "name": "Top Movers",
+        "description": "Companies showing the most progress this week",
+        "prompt": "Analyze the portfolio and identify the top performing companies this week. Look at: new updates, score changes, pipeline progression, and any notable achievements. Provide a brief summary for each top mover."
+    },
+    "new_deals": {
+        "name": "New Deals",
+        "description": "Deals entered in the pipeline recently",
+        "prompt": "Summarize all new deals that entered the pipeline this week. Include: company name, stage, amount, deal lead, and key highlights from the investment thesis."
+    },
+    "slow_deals": {
+        "name": "Slow Deals Alert",
+        "description": "Deals that have been stalled in a stage",
+        "prompt": "Identify deals that have been in the same pipeline stage for longer than the benchmark. Flag any deals that need attention and suggest next steps to move them forward."
+    },
+    "portfolio_summary": {
+        "name": "Portfolio Summary",
+        "description": "Weekly overview of portfolio performance",
+        "prompt": "Provide a comprehensive weekly summary of the portfolio including: total value, MOIC, new investments, graduations, key updates from portfolio companies, and any concerns that need attention."
+    },
+    "graduation_report": {
+        "name": "Graduation Report",
+        "description": "Companies that have raised follow-on rounds",
+        "prompt": "Report on companies that have graduated to new funding stages. Include comparison to industry benchmarks and highlight success stories."
+    },
+    "team_activity": {
+        "name": "Team Activity",
+        "description": "Summary of team member activities",
+        "prompt": "Summarize team activity including: deals sourced, deals closed, updates logged, and meetings held. Highlight top performers and areas needing attention."
+    }
+}
+
 # ============== MARKET DEALS MODELS ==============
 
 class MarketDealBase(BaseModel):
@@ -2193,6 +2290,427 @@ async def get_dashboard_analytics(user: User = Depends(get_current_user)):
         "total_deals": len(deals),
         "active_pipeline": len([d for d in deals if d.get("pipeline_stage") not in ["lost", "post_completion"]])
     }
+
+# ============== BENCHMARKING & PERFORMANCE ==============
+
+@api_router.get("/benchmarking/performance")
+async def get_benchmarking_performance(user: User = Depends(get_current_user)):
+    """Get performance metrics compared to industry benchmarks"""
+    
+    deals = await db.deals.find({}, {"_id": 0}).to_list(500)
+    entities = await db.entities.find({"entity_type": "startup"}, {"_id": 0}).to_list(500)
+    
+    # Calculate your velocity metrics
+    velocity_data = {}
+    stage_transitions = [
+        ("watchlist", "screening", "watchlist_to_screening"),
+        ("screening", "in_dd", "screening_to_dd"),
+        ("in_dd", "ic_approved", "dd_to_ic"),
+        ("ic_approved", "post_completion", "ic_to_completion")
+    ]
+    
+    for from_stage, to_stage, key in stage_transitions:
+        times = []
+        for deal in deals:
+            history = deal.get("stage_history", [])
+            from_time = None
+            to_time = None
+            for entry in history:
+                if entry.get("stage") == from_stage:
+                    from_time = entry.get("entered_at")
+                elif entry.get("stage") == to_stage and from_time:
+                    to_time = entry.get("entered_at")
+                    break
+            if from_time and to_time:
+                try:
+                    start = datetime.fromisoformat(from_time.replace("Z", "+00:00"))
+                    end = datetime.fromisoformat(to_time.replace("Z", "+00:00"))
+                    times.append((end - start).days)
+                except:
+                    pass
+        velocity_data[key] = {
+            "your_avg": round(sum(times) / len(times), 1) if times else 0,
+            "benchmark": INDUSTRY_BENCHMARKS["deal_velocity"].get(key, 30),
+            "sample_size": len(times),
+            "vs_benchmark": "faster" if times and (sum(times)/len(times)) < INDUSTRY_BENCHMARKS["deal_velocity"].get(key, 30) else "slower"
+        }
+    
+    # Calculate conversion rates
+    conversion_data = {}
+    stage_pairs = [
+        ("watchlist", "screening", "watchlist_to_screening"),
+        ("screening", "in_dd", "screening_to_dd"),
+        ("in_dd", "ic_approved", "dd_to_ic"),
+        ("ic_approved", "post_completion", "ic_to_completion")
+    ]
+    
+    for from_stage, to_stage, key in stage_pairs:
+        in_from = len([d for d in deals if d.get("stage_history") and any(h.get("stage") == from_stage for h in d.get("stage_history", []))])
+        reached_to = len([d for d in deals if d.get("stage_history") and any(h.get("stage") == to_stage for h in d.get("stage_history", []))])
+        your_rate = (reached_to / in_from) if in_from > 0 else 0
+        benchmark_rate = INDUSTRY_BENCHMARKS["conversion_rates"].get(key, 0.3)
+        conversion_data[key] = {
+            "your_rate": round(your_rate * 100, 1),
+            "benchmark_rate": round(benchmark_rate * 100, 1),
+            "deals_entered": in_from,
+            "deals_converted": reached_to,
+            "vs_benchmark": "above" if your_rate > benchmark_rate else "below"
+        }
+    
+    # Overall funnel conversion
+    total_deals = len(deals)
+    completed_deals = len([d for d in deals if d.get("pipeline_stage") == "post_completion"])
+    overall_conversion = (completed_deals / total_deals) if total_deals > 0 else 0
+    
+    return {
+        "velocity": velocity_data,
+        "conversion_rates": conversion_data,
+        "overall": {
+            "total_deals": total_deals,
+            "completed_deals": completed_deals,
+            "conversion_rate": round(overall_conversion * 100, 1),
+            "benchmark_rate": round(INDUSTRY_BENCHMARKS["conversion_rates"]["overall"] * 100, 1),
+            "vs_benchmark": "above" if overall_conversion > INDUSTRY_BENCHMARKS["conversion_rates"]["overall"] else "below"
+        },
+        "benchmarks": INDUSTRY_BENCHMARKS
+    }
+
+# ============== GRADUATION TRACKING ==============
+
+@api_router.get("/graduation/rates")
+async def get_graduation_rates(user: User = Depends(get_current_user)):
+    """Get company graduation rates (stage progression)"""
+    
+    entities = await db.entities.find({"entity_type": "startup"}, {"_id": 0}).to_list(500)
+    deals = await db.deals.find({}, {"_id": 0}).to_list(500)
+    graduations = await db.graduations.find({}, {"_id": 0}).to_list(500)
+    
+    # Calculate graduation metrics from deals
+    stage_progression = {
+        "pre_seed_to_seed": {"graduated": 0, "total": 0},
+        "seed_to_series_a": {"graduated": 0, "total": 0},
+        "series_a_to_series_b": {"graduated": 0, "total": 0}
+    }
+    
+    # Group deals by startup
+    startup_deals = {}
+    for deal in deals:
+        startup_id = deal.get("startup_id")
+        if startup_id not in startup_deals:
+            startup_deals[startup_id] = []
+        startup_deals[startup_id].append(deal)
+    
+    # Check for graduations (multiple rounds)
+    for startup_id, startup_deal_list in startup_deals.items():
+        stages = [d.get("stage") for d in startup_deal_list]
+        
+        if "pre_seed" in stages:
+            stage_progression["pre_seed_to_seed"]["total"] += 1
+            if "seed" in stages:
+                stage_progression["pre_seed_to_seed"]["graduated"] += 1
+        
+        if "seed" in stages:
+            stage_progression["seed_to_series_a"]["total"] += 1
+            if "series_a" in stages:
+                stage_progression["seed_to_series_a"]["graduated"] += 1
+        
+        if "series_a" in stages:
+            stage_progression["series_a_to_series_b"]["total"] += 1
+            if "series_b" in stages:
+                stage_progression["series_a_to_series_b"]["graduated"] += 1
+    
+    # Calculate rates
+    graduation_rates = {}
+    for key, data in stage_progression.items():
+        rate = (data["graduated"] / data["total"]) if data["total"] > 0 else 0
+        benchmark_key = key.replace("pre_seed_to_seed", "seed_to_series_a")  # Map to available benchmarks
+        benchmark = INDUSTRY_BENCHMARKS["graduation_rates"].get(benchmark_key, 0.25)
+        graduation_rates[key] = {
+            "graduated": data["graduated"],
+            "total": data["total"],
+            "rate": round(rate * 100, 1),
+            "benchmark_rate": round(benchmark * 100, 1),
+            "vs_benchmark": "above" if rate > benchmark else "below"
+        }
+    
+    # Recent graduations
+    recent_graduations = sorted(graduations, key=lambda x: x.get("event_date", ""), reverse=True)[:10]
+    
+    # Calculate time to graduation
+    graduation_times = []
+    for startup_id, startup_deal_list in startup_deals.items():
+        sorted_deals = sorted(startup_deal_list, key=lambda x: x.get("created_at", ""))
+        if len(sorted_deals) >= 2:
+            try:
+                first_date = datetime.fromisoformat(sorted_deals[0].get("created_at", "").replace("Z", "+00:00"))
+                last_date = datetime.fromisoformat(sorted_deals[-1].get("created_at", "").replace("Z", "+00:00"))
+                months = (last_date - first_date).days / 30
+                if months > 0:
+                    graduation_times.append(months)
+            except:
+                pass
+    
+    avg_graduation_time = sum(graduation_times) / len(graduation_times) if graduation_times else 0
+    
+    return {
+        "graduation_rates": graduation_rates,
+        "recent_graduations": recent_graduations,
+        "avg_time_to_graduation_months": round(avg_graduation_time, 1),
+        "benchmark_time_months": INDUSTRY_BENCHMARKS["graduation_rates"]["avg_time_to_graduation_months"],
+        "total_portfolio_companies": len(startup_deals),
+        "companies_with_follow_on": len([s for s, deals in startup_deals.items() if len(deals) > 1])
+    }
+
+@api_router.post("/graduation/record")
+async def record_graduation(
+    entity_id: str,
+    from_stage: str,
+    to_stage: str,
+    notes: Optional[str] = None,
+    user: User = Depends(get_current_user)
+):
+    """Record a company graduation event"""
+    
+    entity = await db.entities.find_one({"entity_id": entity_id}, {"_id": 0})
+    if not entity:
+        raise HTTPException(status_code=404, detail="Entity not found")
+    
+    now = datetime.now(timezone.utc)
+    graduation = {
+        "event_id": f"grad_{uuid.uuid4().hex[:12]}",
+        "entity_id": entity_id,
+        "entity_name": entity.get("name"),
+        "from_stage": from_stage,
+        "to_stage": to_stage,
+        "event_date": now.isoformat(),
+        "notes": notes,
+        "recorded_by": user.user_id
+    }
+    
+    await db.graduations.insert_one(graduation)
+    graduation.pop("_id", None)
+    
+    return graduation
+
+# ============== SCHEDULED REPORTS ==============
+
+@api_router.post("/reports/scheduled")
+async def create_scheduled_report(report: ScheduledReportCreate, user: User = Depends(get_current_user)):
+    """Create a new scheduled report"""
+    
+    now = datetime.now(timezone.utc)
+    
+    # Calculate next send time based on schedule
+    if report.schedule == "daily":
+        next_send = now + timedelta(days=1)
+    elif report.schedule == "weekly":
+        next_send = now + timedelta(weeks=1)
+    else:  # monthly
+        next_send = now + timedelta(days=30)
+    
+    report_doc = {
+        "report_id": f"rpt_{uuid.uuid4().hex[:12]}",
+        "name": report.name,
+        "report_type": report.report_type,
+        "schedule": report.schedule,
+        "recipients": report.recipients,
+        "custom_prompt": report.custom_prompt,
+        "is_active": report.is_active,
+        "last_sent": None,
+        "next_send": next_send.isoformat(),
+        "created_by": user.user_id,
+        "created_at": now.isoformat()
+    }
+    
+    await db.scheduled_reports.insert_one(report_doc)
+    report_doc.pop("_id", None)
+    
+    return report_doc
+
+@api_router.get("/reports/scheduled")
+async def get_scheduled_reports(user: User = Depends(get_current_user)):
+    """Get all scheduled reports"""
+    reports = await db.scheduled_reports.find({}, {"_id": 0}).to_list(100)
+    return reports
+
+@api_router.get("/reports/templates")
+async def get_report_templates(user: User = Depends(get_current_user)):
+    """Get available report templates"""
+    return REPORT_TEMPLATES
+
+@api_router.patch("/reports/scheduled/{report_id}")
+async def update_scheduled_report(report_id: str, update: ScheduledReportUpdate, user: User = Depends(get_current_user)):
+    """Update a scheduled report"""
+    update_data = {k: v for k, v in update.model_dump().items() if v is not None}
+    
+    result = await db.scheduled_reports.update_one(
+        {"report_id": report_id},
+        {"$set": update_data}
+    )
+    
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Report not found")
+    
+    report = await db.scheduled_reports.find_one({"report_id": report_id}, {"_id": 0})
+    return report
+
+@api_router.delete("/reports/scheduled/{report_id}")
+async def delete_scheduled_report(report_id: str, user: User = Depends(get_current_user)):
+    """Delete a scheduled report"""
+    result = await db.scheduled_reports.delete_one({"report_id": report_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Report not found")
+    return {"message": "Report deleted"}
+
+@api_router.post("/reports/generate/{report_type}")
+async def generate_report(report_type: str, custom_prompt: Optional[str] = None, user: User = Depends(get_current_user)):
+    """Generate a report using GPT"""
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        api_key = os.environ.get("EMERGENT_LLM_KEY")
+        if not api_key:
+            raise HTTPException(status_code=500, detail="API key not configured")
+        
+        # Get template or use custom prompt
+        template = REPORT_TEMPLATES.get(report_type, {})
+        prompt = custom_prompt or template.get("prompt", "Generate a portfolio summary report.")
+        
+        # Gather data
+        deals = await db.deals.find({}, {"_id": 0}).to_list(200)
+        entities = await db.entities.find({}, {"_id": 0}).to_list(200)
+        updates = await db.updates.find({}, {"_id": 0}).sort("created_at", -1).to_list(50)
+        
+        now = datetime.now(timezone.utc)
+        week_ago = now - timedelta(days=7)
+        
+        # Filter recent data
+        recent_deals = [d for d in deals if d.get("created_at", "") >= week_ago.isoformat()]
+        recent_updates = [u for u in updates if u.get("created_at", "") >= week_ago.isoformat()]
+        
+        # Build context
+        context = f"""
+PORTFOLIO DATA (as of {now.strftime('%Y-%m-%d')}):
+
+DEALS SUMMARY:
+- Total deals: {len(deals)}
+- New this week: {len(recent_deals)}
+- In pipeline: {len([d for d in deals if d.get('pipeline_stage') not in ['lost', 'post_completion']])}
+- Completed: {len([d for d in deals if d.get('pipeline_stage') == 'post_completion'])}
+- Lost: {len([d for d in deals if d.get('pipeline_stage') == 'lost'])}
+
+RECENT DEALS:
+{[{'name': d.get('name'), 'startup': d.get('startup_name'), 'stage': d.get('pipeline_stage'), 'amount': d.get('amount'), 'lead': d.get('deal_lead_name')} for d in recent_deals[:10]]}
+
+PIPELINE DISTRIBUTION:
+{dict((stage, len([d for d in deals if d.get('pipeline_stage') == stage])) for stage in ['watchlist', 'screening', 'in_dd', 'ready_for_ic', 'ic_approved', 'post_completion', 'lost'])}
+
+RECENT UPDATES ({len(recent_updates)} this week):
+{[{'type': u.get('update_type'), 'summary': u.get('summary', u.get('content', '')[:100])} for u in recent_updates[:15]]}
+
+PORTFOLIO COMPANIES: {len([e for e in entities if e.get('entity_type') == 'startup'])}
+FUNDS: {len([e for e in entities if e.get('entity_type') == 'fund'])}
+
+SLOW DEALS (in same stage > 30 days):
+"""
+        # Identify slow deals
+        slow_deals = []
+        for deal in deals:
+            history = deal.get("stage_history", [])
+            if history:
+                last_entry = history[-1]
+                entered_at = last_entry.get("entered_at", "")
+                if entered_at:
+                    try:
+                        entered = datetime.fromisoformat(entered_at.replace("Z", "+00:00"))
+                        days_in_stage = (now - entered).days
+                        if days_in_stage > 30 and deal.get("pipeline_stage") not in ["lost", "post_completion"]:
+                            slow_deals.append({
+                                "name": deal.get("name"),
+                                "stage": deal.get("pipeline_stage"),
+                                "days": days_in_stage
+                            })
+                    except:
+                        pass
+        
+        context += str(slow_deals[:10])
+        
+        chat = LlmChat(
+            api_key=api_key,
+            session_id=f"report_{uuid.uuid4().hex[:8]}",
+            model="gpt-5.2",
+            system_message=f"You are a portfolio analyst for NZGCP. Generate clear, actionable reports. {prompt}"
+        )
+        
+        report_content = await asyncio.to_thread(lambda: chat.send_message(
+            UserMessage(text=f"{context}\n\nGenerate the report based on the above data.")
+        ))
+        
+        return {
+            "report_type": report_type,
+            "template_name": template.get("name", "Custom Report"),
+            "generated_at": now.isoformat(),
+            "content": report_content,
+            "data_summary": {
+                "total_deals": len(deals),
+                "recent_deals": len(recent_deals),
+                "slow_deals": len(slow_deals),
+                "recent_updates": len(recent_updates)
+            }
+        }
+        
+    except Exception as e:
+        logger.error(f"Report generation error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.post("/reports/send/{report_id}")
+async def send_report_now(report_id: str, user: User = Depends(get_current_user)):
+    """Manually send a scheduled report now"""
+    report = await db.scheduled_reports.find_one({"report_id": report_id}, {"_id": 0})
+    if not report:
+        raise HTTPException(status_code=404, detail="Report not found")
+    
+    # Generate the report
+    generated = await generate_report(report.get("report_type"), report.get("custom_prompt"), user)
+    
+    # Send via email using Resend
+    try:
+        resend.api_key = os.environ.get("RESEND_API_KEY")
+        sender_email = os.environ.get("SENDER_EMAIL", "onboarding@resend.dev")
+        
+        if report.get("recipients"):
+            for recipient in report["recipients"]:
+                resend.Emails.send({
+                    "from": sender_email,
+                    "to": recipient,
+                    "subject": f"Collisions Report: {report.get('name')}",
+                    "html": f"""
+                    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                        <div style="background: #0A1628; padding: 20px; text-align: center;">
+                            <h1 style="color: #00A651; margin: 0;">Collisions by NZGCP</h1>
+                            <p style="color: #94A3B8; margin: 5px 0 0 0;">{report.get('name')}</p>
+                        </div>
+                        <div style="padding: 20px; background: #f8fafc;">
+                            <div style="white-space: pre-wrap; font-size: 14px; line-height: 1.6;">{generated['content']}</div>
+                        </div>
+                        <div style="background: #e2e8f0; padding: 15px; text-align: center; font-size: 12px; color: #64748b;">
+                            Generated by Collisions • NZGCP Portfolio CRM
+                        </div>
+                    </div>
+                    """
+                })
+        
+        # Update last sent
+        now = datetime.now(timezone.utc)
+        await db.scheduled_reports.update_one(
+            {"report_id": report_id},
+            {"$set": {"last_sent": now.isoformat()}}
+        )
+        
+        return {"message": "Report sent", "recipients": report.get("recipients"), "content": generated["content"]}
+        
+    except Exception as e:
+        logger.error(f"Email send error: {e}")
+        return {"message": "Report generated but email failed", "content": generated["content"], "error": str(e)}
 
 # ============== WEEKLY DIGEST ==============
 
