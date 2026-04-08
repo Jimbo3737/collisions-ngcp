@@ -53,6 +53,9 @@ Build a CRM system for NZGCP, a government-backed startup fund investing directl
 - **Competitive Benchmarking** - Deal velocity and conversion rates vs industry benchmarks (GET /api/benchmarking/performance)
 - **Graduation Rates** - Portfolio company stage progression tracking (GET /api/graduation/rates, POST /api/graduation/record)
 - **Scheduled Reports** - GPT-powered report generation with 6 templates and Resend email delivery (GET/POST /api/reports/*)
+- **Audit Log** - Comprehensive tracking of all CRM changes (GET /api/audit-logs, /stats, /export) for moderator review
+- **Investment Rounds** - Manual input of funding round details (amounts, valuations, equity %, board seats)
+- **Company Metrics** - Track revenue, ARR, MRR, burn rate, runway, team size, valuations over time
 
 ### Frontend (React + Tailwind + Shadcn)
 - Landing page with hero section
@@ -77,6 +80,8 @@ Build a CRM system for NZGCP, a government-backed startup fund investing directl
 - **Market Deals Page** - Track market deals, top investors chart, filter by stage
 - **Benchmarking Page** - /benchmarking with velocity charts, conversion rate comparisons vs industry benchmarks
 - **Scheduled Reports Page** - /reports with report templates, scheduled reports list, create modal with GPT generation
+- **Audit Log Page** - /audit-log with filtering (type, action, date), stats cards, JSON export for compliance
+- **Entity Edit Modal** - Edit entity details, add investment rounds, track company metrics (accessible from entity detail dropdown)
 
 ### Integrations
 - OpenAI GPT-5.2 for text analysis and chatbot
@@ -136,13 +141,16 @@ Build a CRM system for NZGCP, a government-backed startup fund investing directl
 - [x] **Competitive Benchmarking** - Deal velocity metrics (days per stage) and conversion rates vs industry benchmarks
 - [x] **Graduation Rates Tracking** - Track portfolio company progression (seed→series_a→series_b) with avg time to graduate
 - [x] **Scheduled GPT Reports** - 6 report templates (top_movers, new_deals, slow_deals, portfolio_summary, graduation_report, team_activity) with email delivery via Resend
+- [x] **Audit Log** - Track all CRM changes with filtering, stats, and JSON export for compliance
+- [x] **Investment Rounds** - Manual input of funding rounds (amount, valuations, equity %, board seats)
+- [x] **Company Metrics** - Track revenue, ARR, MRR, burn rate, runway, team size over time
+- [x] **Entity Edit Modal** - Edit entities with tabs for details, investment rounds, and company metrics
 
 ### P1 - High Priority (Next Phase)
 - [ ] Microsoft Azure AD SSO
 - [ ] Email integration (Outlook) for auto-importing updates
 - [ ] Companies Office NZ API integration
 - [ ] Push notifications for reminders
-- [ ] Entity edit modal
 - [ ] File uploads for documents (beyond notes/links)
 
 ### P2 - Medium Priority
